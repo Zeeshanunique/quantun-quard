@@ -42,9 +42,24 @@ export function worstSeverity(findings: Finding[]): Severity | null {
 
 const RULES: Rule[] = [
   {
+    id: "chain-untrusted",
+    source: SOURCES.nist,
+    evaluate: (probe) =>
+      probe.untrustedChain
+        ? {
+            severity: "info",
+            title: "Certificate chain does not end in a publicly trusted root",
+            detail: `Verification failed with ${probe.untrustedChain}. If this server is public and you are scanning from a network that inspects TLS (many corporate networks do), you are looking at the proxy's certificate and key exchange, not the site's, so the other results may describe the proxy. If it is a private or self-signed server, this is expected, and the Chrome P-256 CA rule does not apply to it.`,
+            fix: "Re-run the scan from a network without TLS inspection, such as a public cloud runner, to see what internet clients see.",
+          }
+        : null,
+  },
+  {
     id: "chrome-p256-ca",
     source: SOURCES.chrome,
     evaluate: (probe) => {
+      // The Chrome root program only governs publicly trusted chains.
+      if (probe.untrustedChain) return null;
       const bad = probe.chain.filter((c) => c.role !== "leaf" && c.algorithm === "ec-p256");
       if (bad.length === 0) return null;
       const leaf = probe.chain[0];

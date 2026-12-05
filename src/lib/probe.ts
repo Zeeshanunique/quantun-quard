@@ -10,7 +10,22 @@ type Handshake = {
   cipher: string;
   group: string | null;
   certs: X509Certificate[];
+  trustError: string | null;
 };
+
+/** Verification failures that mean "this chain does not lead to a public root". Hostname and expiry errors are different problems. */
+const UNTRUSTED_CODES = new Set([
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+function untrustedCode(error: unknown): string | null {
+  const code = typeof error === "string" ? error : (error as { code?: string } | null)?.code;
+  return code && UNTRUSTED_CODES.has(code) ? code : null;
+}
 
 function handshake(target: Target, options: tls.ConnectionOptions): Promise<Handshake> {
   return new Promise((resolve, reject) => {
@@ -47,6 +62,7 @@ function handshake(target: Target, options: tls.ConnectionOptions): Promise<Hand
           cipher: socket.getCipher().name,
           group: ephemeral?.name ?? null,
           certs,
+          trustError: untrustedCode(socket.authorizationError),
         });
         socket.destroy();
       } catch (error) {
@@ -193,6 +209,7 @@ export async function probeHost(input: string): Promise<ProbeResult> {
       supportsHybridKex,
       chain,
       rootFound,
+      untrustedChain: base.trustError,
       probedAt: new Date().toISOString(),
     };
     return result;

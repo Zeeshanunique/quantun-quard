@@ -28,6 +28,8 @@ export type ProbeOk = {
   supportsHybridKex: boolean;
   chain: ChainCert[];
   rootFound: boolean;
+  /** Verification error when the chain does not end in a publicly trusted root, e.g. "SELF_SIGNED_CERT_IN_CHAIN". */
+  untrustedChain: string | null;
   probedAt: string;
 };
 

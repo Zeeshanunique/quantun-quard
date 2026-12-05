@@ -1,4 +1,4 @@
-'import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { toCycloneDxCbom } from "../src/lib/export";
