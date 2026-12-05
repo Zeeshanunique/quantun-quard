@@ -149,10 +149,16 @@ function toChain(certs: X509Certificate[]): { chain: ChainCert[]; rootFound: boo
   return { chain, rootFound };
 }
 
+/**
+ * Every hybrid TLS group in the ECDHE-MLKEM spec. Servers aiming at CNSA 2.0 may offer only
+ * SecP384r1MLKEM1024, so probing X25519MLKEM768 alone would wrongly report them as non-hybrid.
+ */
+const HYBRID_GROUPS = "X25519MLKEM768:SecP384r1MLKEM1024:SecP256r1MLKEM768";
+
 /** Node built on OpenSSL older than 3.5 cannot offer ML-KEM, which would make every host look non-hybrid. */
 const CAN_OFFER_HYBRID = (() => {
   try {
-    tls.createSecureContext({ ecdhCurve: "X25519MLKEM768" });
+    tls.createSecureContext({ ecdhCurve: HYBRID_GROUPS });
     return true;
   } catch {
     return false;
@@ -184,10 +190,10 @@ export async function probeHost(input: string): Promise<ProbeResult> {
 
     let supportsHybridKex = negotiatedHybrid;
     if (!supportsHybridKex) {
-      // The server may support the hybrid group but prefer X25519, so offer only the hybrid.
+      // The server may support a hybrid group but prefer X25519, so offer only the hybrids.
       try {
         const hybridOnly = await handshake(target, {
-          ecdhCurve: "X25519MLKEM768",
+          ecdhCurve: HYBRID_GROUPS,
           minVersion: "TLSv1.3",
         });
         supportsHybridKex = !!hybridOnly.group?.includes("MLKEM");

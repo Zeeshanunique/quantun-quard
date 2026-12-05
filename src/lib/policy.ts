@@ -6,7 +6,7 @@ import type { Finding, ProbeOk, ProbeResult, Severity } from "./types";
  * (NIST's revised timeline, a new Chrome date, a confirmed break), edit or add rules here
  * and every scan is re-evaluated.
  */
-export const POLICY_VERSION = "2026-12-05";
+export const POLICY_VERSION = "2026-12-06";
 
 export const CHROME_P256_CUTOFF = "2027-03-15";
 
@@ -79,7 +79,7 @@ const RULES: Rule[] = [
   },
   {
     id: "pq-kex-missing",
-    source: SOURCES.chrome,
+    source: SOURCES.nsa,
     evaluate: (probe) =>
       probe.supportsHybridKex
         ? null
@@ -87,8 +87,8 @@ const RULES: Rule[] = [
             severity: "high",
             title: "No hybrid post-quantum key exchange",
             detail:
-              "The server did not negotiate X25519MLKEM768, so recorded traffic is exposed to harvest-now-decrypt-later attacks.",
-            fix: "Enable TLS 1.3 and the X25519MLKEM768 group (OpenSSL 3.5+). nginx: ssl_ecdh_curve X25519MLKEM768:X25519; Behind a CDN, enable it at the CDN and on the origin leg.",
+              "The server negotiated none of the hybrid groups (X25519MLKEM768, SecP384r1MLKEM1024, SecP256r1MLKEM768), so recorded traffic is exposed to harvest-now-decrypt-later attacks. The NSA advisory asks for hybrid key exchange on internet-facing servers first.",
+            fix: "Enable TLS 1.3 and the X25519MLKEM768 group (OpenSSL 3.5+); add SecP384r1MLKEM1024 for CNSA 2.0 clients. nginx: ssl_ecdh_curve X25519MLKEM768:X25519; Behind a CDN, enable it at the CDN and on the origin leg.",
           },
   },
   {

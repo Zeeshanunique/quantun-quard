@@ -65,7 +65,9 @@ export function scanConfig(content: string, kind: ConfigKind): ConfigFinding[] {
 }
 
 const hasHybrid = (value: string) => /mlkem/i.test(value);
-const hasP256 = (value: string) => /(prime256v1|secp256r1|p-?256)/i.test(value);
+/** Classical P-256 only: the hybrid SecP256r1MLKEM768 group contains "secp256r1" but is post-quantum. */
+const hasP256 = (value: string) =>
+  /(prime256v1|secp256r1|p-?256)/i.test(value.replace(/secp256r1mlkem768/gi, ""));
 
 function protocolFindings(
   line: Line,

@@ -81,7 +81,7 @@ const RULES: Rule[] = [
           severity: "medium",
           title: "NIST P-256 curve",
           detail: "P-256 is below the P-384 minimum in CNSA, is quantum-vulnerable, and Chrome distrusts P-256 CA keys in chains from 2027-03-15.",
-          suggestion: "Use P-384 or Ed25519 as a bridge, and plan hybrid or ML-KEM / ML-DSA.",
+          suggestion: "Use P-384 as a bridge (the NSA advisory also flags EdDSA), and plan hybrid or ML-KEM / ML-DSA.",
           algorithm: "ec-p256",
           category: "signature",
         }
