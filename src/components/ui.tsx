@@ -24,8 +24,9 @@ const STATUS_LABELS: Record<Status, string> = {
 export function StatusBadge({ status }: { status: Status }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${STATUS_STYLES[status]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider ring-1 ring-inset ${STATUS_STYLES[status]}`}
     >
+      <span aria-hidden className="size-1.5 bg-current" />
       {STATUS_LABELS[status]}
     </span>
   );
@@ -44,7 +45,7 @@ export function Chip({
     bad: "bg-red-500/15 text-red-300",
   };
   return (
-    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs ${tones[tone]}`}>
+    <span className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs ${tones[tone]}`}>
       {children}
     </span>
   );

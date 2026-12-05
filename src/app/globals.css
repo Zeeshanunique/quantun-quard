@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
+/*
+ * Theme: industrial terminal. Warm graphite neutrals, a single signal-orange accent,
+ * square corners and monospace labels. Components use Tailwind's zinc and violet
+ * scales, so remapping those two scales here restyles the whole app in one place.
+ */
 :root {
-  --background: #09090b;
-  --foreground: #f4f4f5;
+  --background: #0b0a09;
+  --foreground: #ebe8e2;
+  --accent: #ff5f1a;
+  --grid-line: rgb(255 255 255 / 0.025);
 }
 
 @theme inline {
@@ -12,14 +19,90 @@
   --font-mono: var(--font-geist-mono);
 }
 
+@theme {
+  /* Neutrals: warm graphite instead of cool zinc. */
+  --color-zinc-50: #f6f4f0;
+  --color-zinc-100: #ebe8e2;
+  --color-zinc-200: #d6d2ca;
+  --color-zinc-300: #b8b2a7;
+  --color-zinc-400: #8f897f;
+  --color-zinc-500: #6d685f;
+  --color-zinc-600: #4e4a44;
+  --color-zinc-700: #37342f;
+  --color-zinc-800: #25231f;
+  --color-zinc-900: #161513;
+  --color-zinc-950: #0e0d0c;
+
+  /* Accent: signal orange in place of violet. */
+  --color-violet-100: #ffe6d8;
+  --color-violet-200: #ffcdb0;
+  --color-violet-300: #ffa978;
+  --color-violet-400: #ff874a;
+  --color-violet-500: #ff7433;
+  --color-violet-600: #ff5f1a;
+  --color-violet-700: #e04a0a;
+
+  /* Medium severity reads as yellow so it separates from the orange accent and "high". */
+  --color-amber-300: #f4d35e;
+  --color-amber-500: #e9c03a;
+
+  /* Squared-off corners. */
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+}
+
 html {
   color-scheme: dark;
 }
 
 body {
-  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(255 95 26 / 0.07), transparent 70%),
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-attachment: fixed;
+}
+
+@layer base {
+  /* Section headings read as terminal labels. */
+  h2,
+  h3 {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  ::selection {
+    background: rgb(255 95 26 / 0.35);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.cursor-blink {
+  animation: blink 1.1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-blink {
+    animation: none;
+  }
 }
 
 details > summary {

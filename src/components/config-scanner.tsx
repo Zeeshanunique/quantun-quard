@@ -51,7 +51,7 @@ export function ConfigScanner({ onAsk }: { onAsk: (text: string) => void }) {
     <div className="flex flex-col gap-6">
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="cursor-pointer rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-500">
+          <label className="cursor-pointer rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-black font-mono uppercase tracking-wider transition hover:bg-violet-500">
             Upload config
             <input
               type="file"

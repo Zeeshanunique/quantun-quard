@@ -75,7 +75,7 @@ export function Chat({ prompt }: { prompt: ExternalPrompt | null }) {
             key={message.id}
             className={
               message.role === "user"
-                ? "ml-8 self-end rounded-2xl bg-violet-600 px-3.5 py-2 text-sm text-white"
+                ? "ml-8 self-end rounded-2xl bg-violet-600 px-3.5 py-2 text-sm text-black"
                 : "flex flex-col gap-2 text-sm text-zinc-200"
             }
           >
@@ -132,7 +132,7 @@ export function Chat({ prompt }: { prompt: ExternalPrompt | null }) {
           <button
             type="submit"
             disabled={!input.trim()}
-            className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+            className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-black font-mono uppercase tracking-wider hover:bg-violet-500 disabled:opacity-50"
           >
             Send
           </button>

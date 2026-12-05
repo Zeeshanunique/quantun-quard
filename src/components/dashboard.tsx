@@ -63,40 +63,57 @@ export function Dashboard() {
       <Suspense fallback={null}>
         <UrlHosts onHosts={onHosts} />
       </Suspense>
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-violet-600/20 text-violet-300">
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6l-8-3Z" strokeLinejoin="round" />
-            <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">QuantumGuard</h1>
-          <p className="text-xs text-zinc-500">Post-quantum readiness for endpoints, configs and code</p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+      <header className="border border-zinc-800 bg-zinc-950/80 backdrop-blur">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-800 px-4 py-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+          <span className="flex items-center gap-1.5 text-emerald-300">
+            <span aria-hidden className="size-1.5 bg-emerald-400" />
+            Policy engine online
+          </span>
+          <span>Rules {POLICY_VERSION}</span>
+          <span className="hidden sm:inline">TLS 1.3 · ML-KEM · CNSA 2.0</span>
           {days !== null && days > 0 && (
-            <span className="rounded-md bg-red-500/10 px-2 py-1 text-red-300">
-              {days} days to Chrome P-256 CA cutoff ({CHROME_P256_CUTOFF})
+            <span className="ml-auto text-violet-300">
+              T-{days}d · Chrome P-256 CA cutoff {CHROME_P256_CUTOFF}
             </span>
           )}
-          <span className="rounded-md bg-zinc-800 px-2 py-1 text-zinc-400">Policy {POLICY_VERSION}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 px-4 py-4">
+          <div className="flex size-10 items-center justify-center border border-violet-600/60 bg-violet-600/10 text-violet-400">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6l-8-3Z" strokeLinejoin="round" />
+              <path d="M9 12h6M12 9v6" strokeLinecap="square" />
+            </svg>
+          </div>
+          <div>
+            <h1 className="font-mono text-xl font-semibold uppercase tracking-[0.2em] text-zinc-50">
+              Quantum<span className="text-violet-500">Guard</span>
+              <span aria-hidden className="cursor-blink ml-1 text-violet-500">_</span>
+            </h1>
+            <p className="font-mono text-xs text-zinc-500">
+              &gt; post-quantum readiness for endpoints, configs and code
+            </p>
+          </div>
         </div>
       </header>
 
       <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <div role="tablist" className="flex gap-1 rounded-xl bg-zinc-900 p-1 self-start">
-            {TABS.map((t) => (
+          <div role="tablist" className="flex flex-wrap border-b border-zinc-800">
+            {TABS.map((t, i) => (
               <button
                 key={t.id}
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`rounded-lg px-4 py-1.5 text-sm transition ${
-                  tab === t.id ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
+                className={`-mb-px flex items-baseline gap-2 border-b-2 px-4 py-2.5 font-mono text-xs uppercase tracking-wider transition ${
+                  tab === t.id
+                    ? "border-violet-600 text-zinc-50"
+                    : "border-transparent text-zinc-500 hover:border-zinc-600 hover:text-zinc-300"
                 }`}
               >
+                <span className={tab === t.id ? "text-violet-500" : "text-zinc-600"}>
+                  {String(i + 1).padStart(2, "0")}
+                </span>
                 {t.label}
               </button>
             ))}

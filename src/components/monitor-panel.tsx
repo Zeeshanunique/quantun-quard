@@ -157,7 +157,7 @@ export function MonitorPanel() {
             autoComplete="off"
             className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"
           />
-          <button className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500">
+          <button className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-black font-mono uppercase tracking-wider hover:bg-violet-500">
             Connect
           </button>
         </form>
@@ -222,7 +222,7 @@ export function MonitorPanel() {
           <button
             onClick={() => save()}
             disabled={busy !== null}
-            className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+            className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-black font-mono uppercase tracking-wider hover:bg-violet-500 disabled:opacity-50"
           >
             {busy === "save" ? "Saving…" : "Save"}
           </button>

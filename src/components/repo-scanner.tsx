@@ -137,7 +137,7 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
           />
           <button
             disabled={busy || !repo.trim()}
-            className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+            className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-black font-mono uppercase tracking-wider hover:bg-violet-500 disabled:opacity-50"
           >
             {busy ? "Scanning…" : "Scan repository"}
           </button>
@@ -167,7 +167,7 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
           skipped. Files are analyzed on this server and not stored.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label className={`${button} bg-violet-600 text-white hover:bg-violet-500 ${busy ? "pointer-events-none opacity-50" : ""}`}>
+          <label className={`${button} bg-violet-600 text-black font-mono uppercase tracking-wider hover:bg-violet-500 ${busy ? "pointer-events-none opacity-50" : ""}`}>
             Choose folder
             <input
               type="file"
