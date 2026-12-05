@@ -16,9 +16,29 @@ const CODE_EXTENSIONS = new Set([
 ]);
 export const CODE_NAMES = new Set(["dockerfile", "makefile"]);
 
+/** SSH private keys are usually saved without an extension. */
+const SSH_KEY_NAMES = new Set(["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk"]);
+/** Binary key stores: they normally hold a private key, and need a password to open. */
+const KEYSTORE_EXTENSIONS = [".p12", ".pfx", ".jks", ".keystore", ".bcfks"];
+/** Text files that are not code but often carry keys, such as cloud service-account JSON and .env files. */
+const SECRET_EXTENSIONS = [".json", ".env", ".properties", ".toml", ".tfvars", ".ini"];
+const SECRET_SKIP = new Set(["package-lock.json", "composer.lock", "pnpm-lock.json", "tsconfig.json", "package.json"]);
+
 export function isCertFile(filename: string): boolean {
   const name = filename.toLowerCase();
-  return CERT_EXTENSIONS.some((ext) => name.endsWith(ext));
+  return CERT_EXTENSIONS.some((ext) => name.endsWith(ext)) || SSH_KEY_NAMES.has(name);
+}
+
+export function isKeystoreFile(filename: string): boolean {
+  const name = filename.toLowerCase();
+  return KEYSTORE_EXTENSIONS.some((ext) => name.endsWith(ext));
+}
+
+/** Files scanned only for embedded private keys. */
+export function isSecretFile(filename: string): boolean {
+  const name = filename.toLowerCase();
+  if (SECRET_SKIP.has(name)) return false;
+  return name.startsWith(".env") || SECRET_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
 
 export function isConfigFile(filename: string): boolean {
@@ -37,5 +57,10 @@ export function isScannable(path: string): boolean {
   const parts = path.split("/");
   const name = parts[parts.length - 1];
   if (parts.slice(0, -1).some((dir) => SKIP_DIRS.has(dir))) return false;
-  return isCertFile(name) || isConfigFile(name) || isCodeFile(name);
+  return isKnownFile(name);
+}
+
+/** True when the scanner has at least one analyzer for this file name. */
+export function isKnownFile(name: string): boolean {
+  return isCertFile(name) || isKeystoreFile(name) || isSecretFile(name) || isConfigFile(name) || isCodeFile(name);
 }

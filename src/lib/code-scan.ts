@@ -69,7 +69,8 @@ const RULES: Rule[] = [
     // modulusLength is RSA/DSA only. The other names are shared with DH, so skip them when the file also uses DH.
     const modulus = Number(line.match(/modulusLength\s*[:=]\s*(\d{3,5})/)?.[1]);
     const shared = Number(line.match(/(?:key_size|keysize|key_length)\s*[:=]\s*(\d{3,5})|\.initialize\(\s*(\d{3,5})/i)?.slice(1).find(Boolean));
-    const bits = modulus || (ctx.dh ? 0 : shared);
+    // The shared names also size EC keys (initialize(256)), and no real RSA key is under 512 bits.
+    const bits = modulus || (ctx.dh || shared < 512 ? 0 : shared);
     return bits && ctx.rsa ? rsaHit(bits) : null;
   },
 
@@ -205,7 +206,8 @@ function isComment(trimmed: string, hashComments: boolean): boolean {
 export function scanCode(filename: string, content: string): CodeFinding[] {
   const dot = filename.lastIndexOf(".");
   const hashComments = HASH_COMMENT.has(dot === -1 ? "" : filename.slice(dot).toLowerCase()) || CODE_NAMES.has(filename.toLowerCase());
-  const ctx: Context = { rsa: /rsa/i.test(content), dh: /diffie|\bdh\b|dhparam/i.test(content) };
+  // "rsa" as a token (RSA, rsa.GenerateKey, RSA_new, "RSA"), not inside words like "conversation".
+  const ctx: Context = { rsa: /\b(RSA|Rsa)|\brsa(?![a-z])/.test(content), dh: /diffie|\bdh\b|dhparam/i.test(content) };
 
   const out: CodeFinding[] = [];
   const seen = new Set<string>();

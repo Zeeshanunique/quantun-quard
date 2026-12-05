@@ -116,9 +116,81 @@ function keyFindings(algorithm: string, keyLabel: string, ca: boolean, base: Pic
 }
 
 const PEM_CERT = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
-const PEM_KEY = /-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?-----END \1-----/g;
+const PEM_KEY = /-----BEGIN ([A-Z ]*PRIVATE KEY)-----([\s\S]*?)-----END \1-----/g;
+/** base64 of "-----BEGIN", as in Kubernetes Secret data and other encoded config values. */
+const B64_PEM = /LS0tLS1CRUdJTi[A-Za-z0-9+/=]{20,}/g;
+/** Real key bodies are long; code that only mentions the markers (e.g. pem.replace(...)) has none. */
+const MIN_KEY_BODY = 64;
 
 const lineOf = (content: string, offset: number) => content.slice(0, offset).split("\n").length;
+
+const PRIVATE_KEY_FINDING = {
+  ruleId: "cert-private-key-in-repo",
+  severity: "high",
+  title: "Private key stored in the repository",
+  detail: "Anyone with read access to this repository can impersonate the service this key belongs to.",
+  suggestion: "Rotate the key, remove it from history, and load it from a secrets manager instead.",
+  algorithm: "unknown",
+} as const;
+
+/** Undo the quoting a PEM picks up inside source files: escaped newlines, quotes and indentation. */
+function normalizePem(block: string): string {
+  return block
+    .replace(/\\r/g, "")
+    .replace(/\\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim().replace(/^["'`]|["'`,;+\s]+$/g, ""))
+    .join("\n");
+}
+
+/**
+ * Finds private keys in any text: PEM blocks (also escaped or indented inside code, YAML and JSON)
+ * and base64-encoded PEM. Findings carry only the PEM header, never key material.
+ */
+export function scanPrivateKeys(content: string): { findings: CertFinding[]; assets: CertAsset[] } {
+  const findings: CertFinding[] = [];
+  const assets: CertAsset[] = [];
+
+  const report = (pem: string, label: string, line: number) => {
+    const base = { line, text: label };
+    findings.push({ ...base, ...PRIVATE_KEY_FINDING });
+    try {
+      const { algorithm, keyLabel } = describeKeyObject(createPrivateKey(normalizePem(pem)));
+      assets.push({ kind: "private-key", name: label, algorithm, keyLabel });
+      findings.push(...keyFindings(algorithm, keyLabel, false, base));
+    } catch {
+      // Encrypted, OpenSSH or otherwise unsupported format: the key size is unknown.
+    }
+  };
+
+  if (content.includes("-----BEGIN")) {
+    for (const match of [...content.matchAll(PEM_KEY)].slice(0, MAX_BLOCKS)) {
+      if (match[2].replace(/[^A-Za-z0-9+/]/g, "").length < MIN_KEY_BODY) continue;
+      report(match[0], `-----BEGIN ${match[1]}-----`, lineOf(content, match.index ?? 0));
+    }
+  }
+  if (content.includes("LS0tLS1CRUdJTi")) {
+    for (const match of [...content.matchAll(B64_PEM)].slice(0, MAX_BLOCKS)) {
+      const decoded = Buffer.from(match[0], "base64").toString("latin1");
+      const header = decoded.match(/^-----BEGIN ([A-Z ]*PRIVATE KEY)-----/);
+      if (!header) continue;
+      report(decoded, `base64-encoded -----BEGIN ${header[1]}-----`, lineOf(content, match.index ?? 0));
+    }
+  }
+  return { findings, assets };
+}
+
+/** A binary key store committed to the repository. Its contents need a password, so only its presence is reported. */
+export function keystoreFinding(): CertFinding {
+  return {
+    ...PRIVATE_KEY_FINDING,
+    ruleId: "cert-keystore-in-repo",
+    title: "Key store file in the repository",
+    detail: "PKCS#12 and Java key stores usually hold a private key. Their passwords are often weak or committed nearby.",
+    line: 1,
+    text: "(binary key store)",
+  };
+}
 
 export function scanCertFile(buffer: Buffer): { findings: CertFinding[]; assets: CertAsset[] } {
   const findings: CertFinding[] = [];
@@ -183,29 +255,8 @@ export function scanCertFile(buffer: Buffer): { findings: CertFinding[]; assets:
     }
   }
 
-  if (hasPem) {
-    for (const match of [...content.matchAll(PEM_KEY)].slice(0, MAX_BLOCKS)) {
-      const line = lineOf(content, match.index ?? 0);
-      const header = `-----BEGIN ${match[1]}-----`;
-      const base = { line, text: header };
-      findings.push({
-        ...base,
-        ruleId: "cert-private-key-in-repo",
-        severity: "high",
-        title: "Private key stored in the repository",
-        detail: "Anyone with read access to this repository can impersonate the service this key belongs to.",
-        suggestion: "Rotate the key, remove it from history, and load it from a secrets manager instead.",
-        algorithm: "unknown",
-      });
-      try {
-        const { algorithm, keyLabel } = describeKeyObject(createPrivateKey(match[0]));
-        assets.push({ kind: "private-key", name: header, algorithm, keyLabel });
-        findings.push(...keyFindings(algorithm, keyLabel, false, base));
-      } catch {
-        // Encrypted or unsupported format: the key size is unknown.
-      }
-    }
-  }
-
+  const keys = scanPrivateKeys(content);
+  findings.push(...keys.findings);
+  assets.push(...keys.assets);
   return { findings, assets };
 }

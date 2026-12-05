@@ -1,9 +1,9 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { scanCertFile } from "./cert-scan";
+import { keystoreFinding, scanCertFile, scanPrivateKeys } from "./cert-scan";
 import { scanCode } from "./code-scan";
 import { detectKind, scanConfig } from "./config-scan";
-import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile } from "./file-kinds";
+import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile } from "./file-kinds";
 import { SEVERITY_RANK, type RepoScan } from "./repo-types";
 
 export { SEVERITY_RANK };
@@ -25,7 +25,17 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
     return;
   }
 
+  if (isKeystoreFile(name)) {
+    result.findings.push({ source: "cert", file, ...keystoreFinding() });
+    return;
+  }
+
   const content = buffer.toString("utf8");
+  // Keys pasted into code, YAML, JSON or .env files.
+  const keys = scanPrivateKeys(content);
+  for (const f of keys.findings) result.findings.push({ source: "cert", file, ...f });
+  for (const a of keys.assets) result.assets.push({ file, ...a });
+
   if (isConfigFile(name)) {
     const kind = detectKind(name, content);
     if (kind) {
@@ -72,7 +82,7 @@ export async function scanRepo(
     const file = path.relative(root, full).split(path.sep).join("/");
     const name = path.basename(full);
     if (exclude.some((pattern) => file.includes(pattern))) continue;
-    if (!isCertFile(name) && !isConfigFile(name) && !isCodeFile(name)) continue;
+    if (!isKnownFile(name)) continue;
 
     if (result.filesScanned >= maxFiles) {
       result.truncated = true;

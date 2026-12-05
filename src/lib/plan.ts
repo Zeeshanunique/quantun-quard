@@ -59,12 +59,16 @@ export type PlanItem = {
   standard: Standard;
 };
 
-/** One entry per actionable rule, worst severity first, then most occurrences. Info-level inventory notes are excluded. */
+/**
+ * One entry per actionable problem, worst severity first, then most occurrences. Info-level inventory
+ * notes are excluded. Grouped by rule and title, since one rule can cover several algorithms (MD5 and SHA-1).
+ */
 export function buildPlan(findings: RepoFinding[]): PlanItem[] {
   const groups = new Map<string, RepoFinding[]>();
   for (const f of findings) {
     if (f.severity === "info") continue;
-    groups.set(f.ruleId, [...(groups.get(f.ruleId) ?? []), f]);
+    const key = `${f.ruleId}\u0000${f.title}`;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
   }
 
   return [...groups.values()]
@@ -81,6 +85,13 @@ export function buildPlan(findings: RepoFinding[]): PlanItem[] {
       };
     })
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.count - a.count);
+}
+
+/** What to say when nothing needs fixing now. Info findings are still quantum-vulnerable, so never call them "none". */
+export function emptyPlanMessage(infoCount: number): string {
+  return infoCount === 0
+    ? "No quantum-vulnerable or weak cryptography found in the files scanned."
+    : `Nothing needs fixing now. ${infoCount} info finding${infoCount === 1 ? " is" : "s are"} quantum-vulnerable cryptography that is acceptable today: inventory ${infoCount === 1 ? "it" : "them"} for your post-quantum migration.`;
 }
 
 export function countBySeverity(findings: RepoFinding[]): Record<Severity, number> {
@@ -106,7 +117,7 @@ export function toRepoMarkdown(scan: RepoScan, entries: ScanEntry[] = []): strin
   ];
 
   if (plan.length === 0) {
-    lines.push("No quantum-vulnerable or weak cryptography found in the files scanned.", "");
+    lines.push(emptyPlanMessage(counts.info), "");
   } else {
     lines.push("## Fix this first", "");
     plan.slice(0, 10).forEach((item, i) => {

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { download, exportName } from "@/lib/export";
 import { MAX_FILE_BYTES, isScannable } from "@/lib/file-kinds";
-import { buildPlan, countBySeverity, toRepoMarkdown } from "@/lib/plan";
+import { buildPlan, countBySeverity, emptyPlanMessage, toRepoMarkdown } from "@/lib/plan";
 import { toRepoCbom } from "@/lib/repo-cbom";
 import type { RepoFinding, RepoScan } from "@/lib/repo-types";
 import { CodeBlock } from "./snippets";
@@ -239,15 +239,19 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
           </section>
 
           {plan.length === 0 ? (
-            <p className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-sm text-emerald-300">
-              No quantum-vulnerable or weak cryptography found in the {scan.filesScanned} files scanned.
+            <p
+              className={`rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-sm ${
+                counts.info > 0 ? "text-sky-300" : "text-emerald-300"
+              }`}
+            >
+              {emptyPlanMessage(counts.info)}
             </p>
           ) : (
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
               <h2 className="text-sm font-semibold text-zinc-100">Fix this first</h2>
               <ol className="mt-3 flex flex-col gap-4">
                 {plan.slice(0, 10).map((item, i) => (
-                  <li key={item.ruleId} className="flex gap-3">
+                  <li key={`${item.ruleId}:${item.title}`} className="flex gap-3">
                     <span className="mt-0.5 w-5 shrink-0 text-right text-xs text-zinc-600">{i + 1}.</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

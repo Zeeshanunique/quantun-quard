@@ -142,25 +142,16 @@ export async function extractRepoFiles(source: Readable): Promise<{ files: { pat
   return { files, truncated };
 }
 
-/**
- * Downloads a repository tarball from GitHub and returns only the files the scanner can use.
- * Only api.github.com and its redirect target are contacted, so user input can never point this elsewhere.
- */
-export async function fetchRepoFiles(
-  { owner, repo, ref }: RepoRef,
-  token?: string,
-): Promise<{ files: { path: string; data: Buffer }[]; truncated: boolean; label: string }> {
-  const refPath = ref ? `/${ref.split("/").map(encodeURIComponent).join("/")}` : "";
-  let res: Response;
+async function githubFetch(url: string, token: string | undefined, timeoutMs: number): Promise<Response> {
   try {
-    res = await fetch(`https://api.github.com/repos/${owner}/${repo}/tarball${refPath}`, {
+    return await fetch(url, {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "QuantumGuard",
         "X-GitHub-Api-Version": "2022-11-28",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     const code = (error as { cause?: { code?: string } }).cause?.code;
@@ -171,15 +162,63 @@ export async function fetchRepoFiles(
       502,
     );
   }
+}
 
+/** Turns a GitHub error response into a message. A 403 is only a rate limit when GitHub says so. */
+async function githubFailure(res: Response, userToken: boolean): Promise<GithubError> {
   if (res.status === 404) {
-    throw new GithubError(token ? "Repository or branch not found, or the token cannot read it." : "Repository or branch not found. If it is private, add a token.", 404);
+    return new GithubError(
+      userToken ? "Repository or branch not found, or the token cannot read it." : "Repository or branch not found. If it is private, add a token.",
+      404,
+    );
   }
-  if (res.status === 401) throw new GithubError("GitHub rejected the token.", 401);
-  if (res.status === 403 || res.status === 429) {
-    throw new GithubError("GitHub rate limit reached. Try again later, or add a token to raise the limit.", 429);
+  if (res.status === 401) return new GithubError(userToken ? "GitHub rejected the token." : "This server's GitHub token is invalid.", userToken ? 401 : 502);
+
+  const limited = res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0";
+  if (limited) {
+    const reset = Number(res.headers.get("x-ratelimit-reset"));
+    const minutes = reset ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : null;
+    return new GithubError(
+      `GitHub rate limit reached${minutes ? `, resets in about ${minutes} min` : ""}. Add a token to use your own limit.`,
+      429,
+    );
   }
-  if (!res.ok || !res.body) throw new GithubError(`GitHub returned ${res.status}.`, 502);
+  if (res.status === 403) {
+    const message = ((await res.json().catch(() => null)) as { message?: string } | null)?.message;
+    return new GithubError(
+      `GitHub refused access${message ? `: ${message.slice(0, 200)}` : "."} If the organization uses SSO, authorize the token for it.`,
+      403,
+    );
+  }
+  return new GithubError(`GitHub returned ${res.status}.`, 502);
+}
+
+/**
+ * Downloads a repository tarball from GitHub and returns only the files the scanner can use.
+ * Only api.github.com and its redirect target are contacted, so user input can never point this elsewhere.
+ *
+ * Without a user token, the server's GITHUB_TOKEN (if set) is used so visitors share its 5,000/hour limit
+ * instead of the 60/hour anonymous one. That token is only ever used for public repositories.
+ */
+export async function fetchRepoFiles(
+  { owner, repo, ref }: RepoRef,
+  userToken?: string,
+): Promise<{ files: { path: string; data: Buffer }[]; truncated: boolean; label: string }> {
+  const serverToken = userToken ? undefined : process.env.GITHUB_TOKEN?.trim() || undefined;
+  const token = userToken ?? serverToken;
+
+  if (serverToken) {
+    // Never let an anonymous visitor read a private repository through the server's token.
+    const meta = await githubFetch(`https://api.github.com/repos/${owner}/${repo}`, serverToken, 10_000);
+    if (!meta.ok) throw await githubFailure(meta, false);
+    const { private: isPrivate } = (await meta.json()) as { private?: boolean };
+    if (isPrivate !== false) throw new GithubError("Repository or branch not found. If it is private, add a token.", 404);
+  }
+
+  const refPath = ref ? `/${ref.split("/").map(encodeURIComponent).join("/")}` : "";
+  const res = await githubFetch(`https://api.github.com/repos/${owner}/${repo}/tarball${refPath}`, token, 25_000);
+  if (!res.ok) throw await githubFailure(res, !!userToken);
+  if (!res.body) throw new GithubError("GitHub returned an empty response.", 502);
 
   let downloaded = 0;
   const source = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
