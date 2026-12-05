@@ -1,6 +1,22 @@
 {
   "name": "quantum-guard",
   "version": "0.1.0",
+  "description": "Post-quantum cryptography readiness scanner for TLS endpoints, configs, code and certificates.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zeeshanunique/quantun-quard.git"
+  },
+  "keywords": [
+    "post-quantum",
+    "pqc",
+    "ml-kem",
+    "cbom",
+    "cyclonedx",
+    "tls",
+    "security",
+    "nextjs"
+  ],
   "private": true,
   "engines": {
     "node": ">=24"
