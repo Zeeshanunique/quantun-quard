@@ -1,3 +1,4 @@
+import { createGoogle } from "@ai-sdk/google";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   const tools = createChatTools({ allowProbes: (hosts) => consumeProbes(ip, hosts).ok });
 
   const result = streamText({
-    model: process.env.AI_MODEL ?? "anthropic/claude-sonnet-5-5",
+    model: createGoogle({ apiKey: process.env.GEMINI_API_KEY })(process.env.AI_MODEL ?? "gemini-3.5-flash-lite"),
     instructions: INSTRUCTIONS,
     messages: await convertToModelMessages(messages),
     tools,

@@ -25,7 +25,7 @@ function describeError(error: Error): string {
   } catch {
     // not JSON: fall through
   }
-  return "The assistant is unavailable. Check that AI_GATEWAY_API_KEY is set in .env.local.";
+  return "The assistant is unavailable. Check that GEMINI_API_KEY is set in .env.local.";
 }
 
 export function Chat({ prompt }: { prompt: ExternalPrompt | null }) {
