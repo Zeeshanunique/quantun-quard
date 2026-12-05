@@ -1,36 +1,103 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QuantumGuard
 
-## Getting Started
+[![CI](https://github.com/Zeeshanunique/quantun-quard/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeeshanunique/quantun-quard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-First, run the development server:
+Post-quantum cryptography (PQC) readiness scanner. It finds quantum-vulnerable and weak cryptography in live TLS endpoints, server configs, source code and certificates, and gives you a prioritized "fix this first" list plus a CycloneDX 1.6 CBOM (cryptographic bill of materials).
+
+It is built around the guidance published in late 2026: the NSA advisory on immediate PQC actions, NIST IR 8547 (RSA and ECC deprecated after 2030, disallowed after 2035), and the Chrome and Edge distrust of ECDSA P-256 CA keys in TLS chains from 2027-03-15.
+
+## What it scans
+
+| Surface | What it checks |
+| --- | --- |
+| **Live endpoints** | TLS version, hybrid key exchange (`X25519MLKEM768`), certificate chain, RSA and curve strength, P-256 CA keys in the chain |
+| **Config files** | nginx, Apache, HAProxy, `sshd_config`, Terraform (AWS): legacy TLS, missing TLS 1.3, missing PQ groups, weak or P-256 key exchange |
+| **Source code** | RSA key sizes, P-256 and weak curves, finite-field DH, MD5 and SHA-1, DES and RC4, AES-128, legacy TLS versions, and existing ML-KEM or ML-DSA usage (Python, JS/TS, Go, Java, C/C++, Rust, shell and more) |
+| **Certificates and keys** | PEM and DER certificates, private keys committed to a repo, weak signatures, expired certificates |
+
+Every finding includes the exact location, why it matters, and a suggested fix. Endpoint findings also include ready-to-paste snippets for nginx, Apache, HAProxy and Caddy.
+
+## Web app
 
 ```bash
+npm install
+cp .env.example .env.local   # then fill in the values you need
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. Requires Node.js 24 or newer, because the hybrid key exchange check needs OpenSSL 3.5+.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Tabs:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Endpoints**: scan up to 25 hosts, see the chain, get fixes, ask "what breaks if X is broken" (blast radius), export results, copy a share link.
+- **Config files**: upload or paste a config. Analyzed in your browser.
+- **Repository**: scan a public GitHub repository by name, or upload a folder (up to 400 files and 4 MB). Private repositories work with a fine-grained read-only token, used for one download and never stored.
+- **Monitoring**: watch hosts on a schedule and get a webhook (Slack, Discord or any https endpoint) when something changes.
+- **Assistant**: a chat panel backed by Gemini that can run scans and explain findings.
 
-## Learn More
+## CLI
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npx tsx cli/scan.ts <path> [options]
+# or: npm run scan -- <path> [options]
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Option | Meaning |
+| --- | --- |
+| `--hosts a.com,b.com` | Also probe live TLS endpoints |
+| `--out <dir>` | Report directory (default `quantum-guard-report`) |
+| `--fail-on <level>` | `critical`, `high` (default), `medium` or `none`. Exits 1 on findings at or above the level |
+| `--exclude <text>` | Skip paths containing this text (repeatable) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+It writes `report.md`, `cbom.json` and `findings.json` (plus `endpoints.cbom.json` with `--hosts`). The `samples/` folder contains intentionally insecure files to try it on.
 
-## Deploy on Vercel
+## GitHub Action
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```yaml
+name: PQC scan
+on: [pull_request]
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+jobs:
+  quantum-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Zeeshanunique/quantun-quard@main
+        with:
+          fail-on: high
+          # hosts: example.com,api.example.com
+          # exclude: test/,fixtures/
+```
+
+Findings appear as inline annotations on the pull request, the report goes to the job summary, and the full report is uploaded as an artifact. Outputs: `critical`, `high`, `worst`.
+
+## Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Chat assistant. Optional `AI_MODEL` overrides the default `gemini-3.5-flash-lite` |
+| `MONITOR_TOKEN` | Turns on monitoring and is the token you enter in the Monitoring tab |
+| `CRON_SECRET` | Authenticates the scheduled run (`vercel.json` runs it daily at 06:00 UTC) |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Monitoring storage on Vercel. Locally a file under `.data/` is used |
+
+## Deploying to Vercel
+
+1. Import the repository.
+2. Add the Upstash Redis integration from the Vercel Marketplace if you want monitoring.
+3. Set the environment variables above.
+
+Rate limits are kept in memory, so they apply per server instance. If the deployment is public, add Vercel firewall rate limiting and a spending cap on your Gemini key.
+
+## Notes and limits
+
+- **Policy is data.** Rules live in `src/lib/policy.ts` and the config, code and certificate scanners. When guidance changes, edit the rules.
+- **The P-256 break is unconfirmed.** Reports that P-256 is broken have no published attack behind them. QuantumGuard treats P-256 as one rule among many and never states a break as fact.
+- **Code scanning is pattern-based, not code-aware.** Strings and comments that mention an algorithm can match, and MD5 or SHA-1 findings include harmless checksums. Use `--exclude` for noisy paths.
+- **TLS-inspecting networks.** If your network re-signs HTTPS, an endpoint scan sees the proxy's certificate. QuantumGuard flags chains that do not end in a publicly trusted root, but for accurate results scan from a network without inspection.
+- **Chains are evaluated as served.** Browsers build their own path, so results can differ.
+- **Endpoint scanning is guarded against SSRF.** Only public hosts on ports 443 and 8443 are probed.
+
+## License
+
+[MIT](LICENSE)
