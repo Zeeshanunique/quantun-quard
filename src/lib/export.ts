@@ -2,8 +2,8 @@ import { algorithmLabel } from "./blast";
 import { POLICY_VERSION, worstSeverity } from "./policy";
 import type { ProbeOk, ScanEntry } from "./types";
 
-const APP_NAME = "QuantumGuard";
-const APP_VERSION = "0.1.0";
+export const APP_NAME = "QuantumGuard";
+export const APP_VERSION = "0.1.0";
 
 type AlgorithmProperties = {
   primitive: string;
@@ -15,7 +15,7 @@ type AlgorithmProperties = {
 
 const RSA_CLASSICAL_LEVEL: Record<number, number> = { 2048: 112, 3072: 128, 4096: 152 };
 
-function algorithmProperties(id: string): AlgorithmProperties {
+export function algorithmProperties(id: string): AlgorithmProperties {
   switch (id) {
     case "ec-p256":
       return { primitive: "signature", curve: "secp256r1", classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 };

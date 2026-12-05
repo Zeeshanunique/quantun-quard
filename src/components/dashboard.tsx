@@ -6,6 +6,7 @@ import { CHROME_P256_CUTOFF, POLICY_VERSION } from "@/lib/policy";
 import { Chat, type ExternalPrompt } from "./chat";
 import { ConfigScanner } from "./config-scanner";
 import { MonitorPanel } from "./monitor-panel";
+import { RepoScanner } from "./repo-scanner";
 import { Scanner, type IncomingScan } from "./scanner";
 
 const noopSubscribe = () => () => {};
@@ -42,6 +43,7 @@ function UrlHosts({ onHosts }: { onHosts: (hosts: string[]) => void }) {
 const TABS = [
   { id: "endpoints", label: "Endpoints" },
   { id: "config", label: "Config files" },
+  { id: "repo", label: "Repository" },
   { id: "monitor", label: "Monitoring" },
 ] as const;
 
@@ -70,7 +72,7 @@ export function Dashboard() {
         </div>
         <div>
           <h1 className="text-lg font-semibold tracking-tight">QuantumGuard</h1>
-          <p className="text-xs text-zinc-500">Post-quantum readiness for HTTPS endpoints and configs</p>
+          <p className="text-xs text-zinc-500">Post-quantum readiness for endpoints, configs and code</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
           {days !== null && days > 0 && (
@@ -99,12 +101,15 @@ export function Dashboard() {
               </button>
             ))}
           </div>
-          {/* Both stay mounted so results survive switching tabs. */}
+          {/* All tabs stay mounted so results survive switching. */}
           <div hidden={tab !== "endpoints"}>
             <Scanner onAsk={ask} incoming={incoming} />
           </div>
           <div hidden={tab !== "config"}>
             <ConfigScanner onAsk={ask} />
+          </div>
+          <div hidden={tab !== "repo"}>
+            <RepoScanner onAsk={ask} />
           </div>
           <div hidden={tab !== "monitor"}>
             <MonitorPanel />

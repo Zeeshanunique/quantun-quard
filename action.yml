@@ -1,0 +1,62 @@
+name: QuantumGuard PQC scan
+description: Find quantum-vulnerable cryptography in code, configs, certificates and live TLS endpoints.
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Directory to scan.
+    default: "."
+  hosts:
+    description: Comma-separated public TLS endpoints to probe, for example "example.com,api.example.com".
+    default: ""
+  fail-on:
+    description: Fail the job on findings at or above this level (critical, high, medium or none).
+    default: high
+  exclude:
+    description: Comma-separated path fragments to skip, for example "test/,fixtures/".
+    default: ""
+
+outputs:
+  critical:
+    description: Number of critical findings.
+    value: ${{ steps.scan.outputs.critical }}
+  high:
+    description: Number of high findings.
+    value: ${{ steps.scan.outputs.high }}
+  worst:
+    description: Worst severity found, or "none".
+    value: ${{ steps.scan.outputs.worst }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - id: scan
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        HOSTS: ${{ inputs.hosts }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        EXCLUDE: ${{ inputs.exclude }}
+        REPORT_DIR: ${{ runner.temp }}/quantum-guard-report
+      run: |
+        args=()
+        IFS=',' read -ra excludes <<< "$EXCLUDE"
+        for e in ${excludes[@]+"${excludes[@]}"}; do
+          [ -n "$e" ] && args+=(--exclude "$e")
+        done
+        [ -n "$HOSTS" ] && args+=(--hosts "$HOSTS")
+        npx --yes tsx@4 "$GITHUB_ACTION_PATH/cli/scan.ts" "$SCAN_PATH" \
+          --out "$REPORT_DIR" --fail-on "$FAIL_ON" ${args[@]+"${args[@]}"}
+
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: quantum-guard-report
+        path: ${{ runner.temp }}/quantum-guard-report
+        if-no-files-found: ignore

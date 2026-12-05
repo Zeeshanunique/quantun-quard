@@ -1,5 +1,5 @@
 import tls from "node:tls";
-import { X509Certificate } from "node:crypto";
+import { X509Certificate, type KeyObject } from "node:crypto";
 import { GuardError, resolveTarget, type Target } from "./net-guard";
 import type { CertRole, ChainCert, ProbeOk, ProbeResult } from "./types";
 
@@ -63,8 +63,12 @@ const CURVE_NAMES: Record<string, string> = {
   secp521r1: "P-521",
 };
 
-function describeKey(cert: X509Certificate): { algorithm: string; keyLabel: string } {
-  const key = cert.publicKey;
+export function describeKey(cert: X509Certificate): { algorithm: string; keyLabel: string } {
+  return describeKeyObject(cert.publicKey);
+}
+
+/** Works for public and private KeyObjects. */
+export function describeKeyObject(key: KeyObject): { algorithm: string; keyLabel: string } {
   const type = key.asymmetricKeyType;
   const details = key.asymmetricKeyDetails;
 

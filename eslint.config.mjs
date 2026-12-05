@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Intentionally insecure fixtures for the scanner.
+    "samples/**",
   ]),
 ]);
 

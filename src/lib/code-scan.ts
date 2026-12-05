@@ -1,0 +1,244 @@
+import { CODE_NAMES } from "./file-kinds";
+import type { Severity } from "./types";
+
+export type Category = "key-exchange" | "signature" | "symmetric" | "hash" | "protocol" | "post-quantum";
+
+export type CodeFinding = {
+  ruleId: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+  suggestion: string;
+  line: number;
+  text: string;
+  /** Inventory id: "rsa-2048", "ec-p256", "dh-2048", "md5", "sha1", "aes-128", "des", "rc4", "tls-legacy", "mlkem". */
+  algorithm: string;
+  category: Category;
+};
+
+type Hit = Omit<CodeFinding, "line" | "text">;
+type Context = { rsa: boolean; dh: boolean };
+
+const HASH_COMMENT = new Set([".py", ".sh", ".bash", ".rb", ".yml", ".yaml", ".ps1"]);
+
+const KNOWN_SIZES = /\b(512|768|1024|1536|2048|3072|4096|7680|8192|15360)\b/;
+const bitsIn = (line: string, pattern = KNOWN_SIZES) => Number(line.match(pattern)?.[1]) || 0;
+
+function rsaHit(bits: number): Hit {
+  const base = { algorithm: `rsa-${bits}`, category: "signature" as const };
+  if (bits < 2048) {
+    return {
+      ...base,
+      ruleId: "code-rsa-weak",
+      severity: "critical",
+      title: `RSA-${bits} key generation`,
+      detail: `RSA-${bits} is below the 2048-bit minimum and is weak even against classical attackers.`,
+      suggestion: "Use at least RSA-3072 today, and plan a move to ML-DSA (signatures) or ML-KEM (key establishment).",
+    };
+  }
+  if (bits < 3072) {
+    return {
+      ...base,
+      ruleId: "code-rsa-below-3072",
+      severity: "medium",
+      title: `RSA-${bits} key generation`,
+      detail: "RSA below 3072 bits does not meet CNSA guidance, and all RSA is quantum-vulnerable.",
+      suggestion: "Use RSA-3072 or larger as a bridge, and plan a move to ML-DSA (signatures) or ML-KEM (key establishment).",
+    };
+  }
+  return {
+    ...base,
+    ruleId: "code-rsa-quantum",
+    severity: "info",
+    title: `RSA-${bits} key generation`,
+    detail: "Key size is fine today, but RSA of any size is broken by a large quantum computer.",
+    suggestion: "Inventory this key and plan its replacement with ML-DSA (signatures) or ML-KEM (key establishment).",
+  };
+}
+
+type Rule = (line: string, ctx: Context) => Hit | null;
+
+const RULES: Rule[] = [
+  // RSA key generation: inline size, or a size on its own line (Node, Python, Java builders).
+  (line) => {
+    if (!/rsa/i.test(line) || !/(generate|genrsa|newkey|keypair|keygen|GenerateKey)/i.test(line)) return null;
+    const bits = bitsIn(line);
+    return bits ? rsaHit(bits) : null;
+  },
+  (line, ctx) => {
+    // modulusLength is RSA/DSA only. The other names are shared with DH, so skip them when the file also uses DH.
+    const modulus = Number(line.match(/modulusLength\s*[:=]\s*(\d{3,5})/)?.[1]);
+    const shared = Number(line.match(/(?:key_size|keysize|key_length)\s*[:=]\s*(\d{3,5})|\.initialize\(\s*(\d{3,5})/i)?.slice(1).find(Boolean));
+    const bits = modulus || (ctx.dh ? 0 : shared);
+    return bits && ctx.rsa ? rsaHit(bits) : null;
+  },
+
+  // Elliptic curves.
+  (line) =>
+    /\b(secp256r1|prime256v1|P-?256|nistp256|elliptic\.P256)\b/i.test(line)
+      ? {
+          ruleId: "code-p256",
+          severity: "medium",
+          title: "NIST P-256 curve",
+          detail: "P-256 is below the P-384 minimum in CNSA, is quantum-vulnerable, and Chrome distrusts P-256 CA keys in chains from 2027-03-15.",
+          suggestion: "Use P-384 or Ed25519 as a bridge, and plan hybrid or ML-KEM / ML-DSA.",
+          algorithm: "ec-p256",
+          category: "signature",
+        }
+      : null,
+  (line) =>
+    /\b(secp192r1|secp224r1|P-?192|P-?224|prime192v1)\b/i.test(line)
+      ? {
+          ruleId: "code-weak-curve",
+          severity: "high",
+          title: "Elliptic curve below 256 bits",
+          detail: "Curves under 256 bits do not provide modern classical security.",
+          suggestion: "Use at least P-384 or Ed25519.",
+          algorithm: "ec-p224",
+          category: "signature",
+        }
+      : null,
+  (line) =>
+    /\b(secp384r1|secp521r1|P-?384|P-?521|elliptic\.P(384|521))\b/i.test(line)
+      ? {
+          ruleId: "code-ec-quantum",
+          severity: "info",
+          title: "NIST P-384 / P-521 curve",
+          detail: "Approved for CNSA today, but elliptic-curve cryptography is broken by a large quantum computer.",
+          suggestion: "Inventory this use and plan a hybrid or ML-KEM / ML-DSA replacement.",
+          algorithm: /384/.test(line) ? "ec-p384" : "ec-p521",
+          category: "signature",
+        }
+      : null,
+
+  // Classic Diffie-Hellman.
+  (line) => {
+    if (!/(DH_generate_parameters|DH_new|createDiffieHellman|DiffieHellman|dh\.generate_parameters|DHParameterSpec|\bmodp\d*\b|\bgroup14\b|dhparam)/i.test(line)) {
+      return null;
+    }
+    const bits = bitsIn(line);
+    const weak = bits > 0 && bits < 2048;
+    return {
+      ruleId: weak ? "code-dh-weak" : "code-dh-quantum",
+      severity: weak ? "high" : "medium",
+      title: bits ? `Finite-field Diffie-Hellman (${bits}-bit)` : "Finite-field Diffie-Hellman",
+      detail: weak
+        ? "DH groups under 2048 bits can be broken today (see Logjam)."
+        : "Finite-field DH is broken by a large quantum computer.",
+      suggestion: "Replace with ECDH on X25519 or P-384 now, and a hybrid X25519MLKEM768 or ML-KEM key exchange where supported.",
+      algorithm: bits ? `dh-${bits}` : "dh",
+      category: "key-exchange",
+    };
+  },
+
+  // Weak hashes, ciphers and protocol versions.
+  (line) =>
+    /(hashlib\.md5|createHash\(\s*['"]md5|getInstance\(\s*["']MD5|md5\.(New|Sum)|MD5_Init|EVP_md5|openssl\s+md5)/i.test(line)
+      ? {
+          ruleId: "code-weak-hash",
+          severity: "medium",
+          title: "MD5 hash",
+          detail: "MD5 is broken for any security use. Ignore this if it is a non-security checksum.",
+          suggestion: "Use SHA-384 or SHA-512 for security-relevant hashing.",
+          algorithm: "md5",
+          category: "hash",
+        }
+      : null,
+  (line) =>
+    /(hashlib\.sha1|createHash\(\s*['"]sha-?1['"]|getInstance\(\s*["']SHA-?1["']|sha1\.(New|Sum)|SHA1_Init|EVP_sha1|openssl\s+sha1)/i.test(line)
+      ? {
+          ruleId: "code-weak-hash",
+          severity: "medium",
+          title: "SHA-1 hash",
+          detail: "SHA-1 is collision-broken, and CNSA requires SHA-384 or stronger. Ignore this if it is a non-security checksum.",
+          suggestion: "Use SHA-384 or SHA-512 for security-relevant hashing.",
+          algorithm: "sha1",
+          category: "hash",
+        }
+      : null,
+  (line) => {
+    const m = line.match(/(DESede|des-ede3|\bTripleDES\b|\b3DES\b|\bRC4\b|ARCFOUR|\bDES\.new\b|createCipher(?:iv)?\(\s*['"](?:des|rc4))/i);
+    if (!m) return null;
+    const rc4 = /rc4|arcfour/i.test(m[0]);
+    return {
+      ruleId: "code-weak-cipher",
+      severity: "high",
+      title: rc4 ? "RC4 cipher" : "DES / 3DES cipher",
+      detail: rc4 ? "RC4 is broken." : "DES and 3DES are deprecated and vulnerable to practical attacks.",
+      suggestion: "Use AES-256-GCM or ChaCha20-Poly1305.",
+      algorithm: rc4 ? "rc4" : "des",
+      category: "symmetric",
+    };
+  },
+  (line) =>
+    /(aes[-_]?128|AES_128)/i.test(line)
+      ? {
+          ruleId: "code-aes128",
+          severity: "info",
+          title: "AES-128",
+          detail: "CNSA 2.0 requires AES-256 because Grover's algorithm halves symmetric key strength.",
+          suggestion: "Use AES-256 for data that must stay confidential for many years.",
+          algorithm: "aes-128",
+          category: "symmetric",
+        }
+      : null,
+  (line) =>
+    /(PROTOCOL_(SSLv2|SSLv3|TLSv1|TLSv1_1)\b|ssl\.TLSVersion\.(TLSv1|TLSv1_1)\b|TLSv1_method|SSLv23_method|tls\.VersionTLS1[01]\b|VersionSSL30|minVersion\s*[:=]\s*['"]TLSv1(\.1)?['"]|\bTLSv1\.[01]\b)/.test(line)
+      ? {
+          ruleId: "code-legacy-tls",
+          severity: "high",
+          title: "Legacy TLS version allowed",
+          detail: "SSLv3, TLS 1.0 and TLS 1.1 are deprecated, and TLS 1.3 is required for post-quantum key exchange.",
+          suggestion: "Set the minimum version to TLS 1.2 and prefer TLS 1.3.",
+          algorithm: "tls-legacy",
+          category: "protocol",
+        }
+      : null,
+];
+
+const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|liboqs|\boqs\b|kyber|dilithium|sphincs|slh[-_]?dsa|sntrup761)/i;
+
+function isComment(trimmed: string, hashComments: boolean): boolean {
+  return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));
+}
+
+export function scanCode(filename: string, content: string): CodeFinding[] {
+  const dot = filename.lastIndexOf(".");
+  const hashComments = HASH_COMMENT.has(dot === -1 ? "" : filename.slice(dot).toLowerCase()) || CODE_NAMES.has(filename.toLowerCase());
+  const ctx: Context = { rsa: /rsa/i.test(content), dh: /diffie|\bdh\b|dhparam/i.test(content) };
+
+  const out: CodeFinding[] = [];
+  const seen = new Set<string>();
+  let sawPq = false;
+
+  content.split(/\r?\n/).forEach((raw, index) => {
+    const text = raw.trim();
+    if (!text || text.length > 400 || isComment(text, hashComments)) return;
+
+    const hits: Hit[] = [];
+    for (const rule of RULES) {
+      const hit = rule(text, ctx);
+      if (hit) hits.push(hit);
+    }
+    if (!sawPq && PQ_PATTERN.test(text)) {
+      sawPq = true;
+      hits.push({
+        ruleId: "code-pq-present",
+        severity: "info",
+        title: "Post-quantum algorithm in use",
+        detail: "This file references ML-KEM, ML-DSA or a similar post-quantum algorithm.",
+        suggestion: "Make sure it runs hybrid with a classical algorithm until your compliance regime allows pure PQC.",
+        algorithm: "mlkem",
+        category: "post-quantum",
+      });
+    }
+
+    for (const hit of hits) {
+      const key = `${hit.ruleId}:${index}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...hit, line: index + 1, text });
+    }
+  });
+  return out;
+}
