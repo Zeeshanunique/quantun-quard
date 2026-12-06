@@ -10,6 +10,21 @@ export const CONFIG_KINDS: { id: ConfigKind; label: string }[] = [
   { id: "terraform", label: "Terraform (AWS)" },
 ];
 
+/**
+ * A machine-applicable fix, used by QuantaBot. Only set where the change is mechanical and safe to apply
+ * without knowing the server: replacing a TLS directive, or adding hybrid groups. Edits apply to the
+ * finding's line, in order.
+ */
+export type ConfigEdit =
+  /** Replace the directive on the line, keeping its indentation and any trailing comment. */
+  | { op: "replace-line"; text: string }
+  /** Regex substitution within the line (pattern and flags as strings, so findings stay serializable). */
+  | { op: "sub"; pattern: string; flags: string; with: string }
+  /** Append to the end of the line's directive, unless the line already matches `unless`. */
+  | { op: "append"; text: string; unless?: string }
+  /** Insert a new line after this one, with the same indentation. */
+  | { op: "insert-after"; text: string };
+
 export type ConfigFinding = {
   ruleId: string;
   severity: Severity;
@@ -19,6 +34,7 @@ export type ConfigFinding = {
   suggestion: string;
   line: number;
   text: string;
+  autofix?: ConfigEdit[];
 };
 
 const HYBRID_GROUPS = "X25519MLKEM768:X25519:secp384r1";
@@ -43,9 +59,11 @@ export function detectKind(filename: string, content: string): ConfigKind | null
   if (name.includes("httpd") || name.includes("apache") || name.includes("ssl.conf")) return "apache";
   if (/^\s*resource\s+"/m.test(content)) return "terraform";
   if (/^\s*(KexAlgorithms|HostKey|PermitRootLogin)\b/m.test(content)) return "sshd";
-  if (/^\s*(frontend|backend|listen)\s/m.test(content) || /ssl-default-bind/.test(content)) return "haproxy";
   if (/^\s*(SSLProtocol|SSLCertificateFile|<VirtualHost)/im.test(content)) return "apache";
-  if (/^\s*(ssl_protocols|ssl_certificate|server\s*\{)/m.test(content)) return "nginx";
+  // nginx before HAProxy: both have `listen`, but only nginx uses ssl_* directives and server { } blocks
+  // (conf.d/default.conf is the usual name for an nginx server).
+  if (/^\s*(ssl_protocols|ssl_certificate|ssl_ecdh_curve|server\s*\{)/m.test(content)) return "nginx";
+  if (/^\s*(frontend|backend|listen)\s/m.test(content) || /ssl-default-bind/.test(content)) return "haproxy";
   return null;
 }
 
@@ -75,6 +93,7 @@ function protocolFindings(
   { treatAllAsModern }: { treatAllAsModern: boolean },
   fixLine: string,
 ): ConfigFinding[] {
+  const autofix: ConfigEdit[] = [{ op: "replace-line", text: fixLine }];
   const out: ConfigFinding[] = [];
   const lower = tokens.map((t) => t.toLowerCase().replace(/^[+]/, ""));
   const enabled = lower.filter((t) => !t.startsWith("-"));
@@ -88,6 +107,7 @@ function protocolFindings(
       suggestion: fixLine,
       line: line.n,
       text: line.text,
+      autofix,
     });
   }
   const modern = enabled.includes("tlsv1.3") || (treatAllAsModern && enabled.includes("all"));
@@ -100,12 +120,13 @@ function protocolFindings(
       suggestion: fixLine,
       line: line.n,
       text: line.text,
+      autofix,
     });
   }
   return out;
 }
 
-function groupFindings(line: Line, value: string, suggestion: string): ConfigFinding[] {
+function groupFindings(line: Line, value: string, suggestion: string, autofix: ConfigEdit[]): ConfigFinding[] {
   const out: ConfigFinding[] = [];
   if (!hasHybrid(value)) {
     out.push({
@@ -116,6 +137,7 @@ function groupFindings(line: Line, value: string, suggestion: string): ConfigFin
       suggestion,
       line: line.n,
       text: line.text,
+      autofix,
     });
   }
   if (hasP256(value)) {
@@ -127,6 +149,7 @@ function groupFindings(line: Line, value: string, suggestion: string): ConfigFin
       suggestion,
       line: line.n,
       text: line.text,
+      autofix,
     });
   }
   return out;
@@ -150,7 +173,8 @@ function scanNginx(content: string): ConfigFinding[] {
     }
     if (directive === "ssl_ecdh_curve") {
       sawGroups = true;
-      out.push(...groupFindings(line, value, `ssl_ecdh_curve ${HYBRID_GROUPS};`));
+      const fix = `ssl_ecdh_curve ${HYBRID_GROUPS};`;
+      out.push(...groupFindings(line, value, fix, [{ op: "replace-line", text: fix }]));
     }
   }
   if (!sawGroups && firstCert) {
@@ -162,6 +186,7 @@ function scanNginx(content: string): ConfigFinding[] {
       suggestion: `ssl_ecdh_curve ${HYBRID_GROUPS};`,
       line: firstCert.n,
       text: firstCert.text,
+      autofix: [{ op: "insert-after", text: `ssl_ecdh_curve ${HYBRID_GROUPS};` }],
     });
   }
   return out;
@@ -186,7 +211,8 @@ function scanApache(content: string): ConfigFinding[] {
     const conf = value.match(/^(Groups|Curves)\s+(.+)$/i);
     if (/^SSLOpenSSLConfCmd$/i.test(directive) && conf) {
       sawGroups = true;
-      out.push(...groupFindings(line, conf[2], `SSLOpenSSLConfCmd Groups ${HYBRID_GROUPS}`));
+      const fix = `SSLOpenSSLConfCmd Groups ${HYBRID_GROUPS}`;
+      out.push(...groupFindings(line, conf[2], fix, [{ op: "replace-line", text: fix }]));
     }
   }
   if (!sawGroups && firstCert) {
@@ -198,6 +224,7 @@ function scanApache(content: string): ConfigFinding[] {
       suggestion: `SSLOpenSSLConfCmd Groups ${HYBRID_GROUPS}`,
       line: firstCert.n,
       text: firstCert.text,
+      autofix: [{ op: "insert-after", text: `SSLOpenSSLConfCmd Groups ${HYBRID_GROUPS}` }],
     });
   }
   return out;
@@ -223,6 +250,7 @@ function scanHaproxy(content: string): ConfigFinding[] {
         suggestion: "ssl-min-ver TLSv1.2",
         line: line.n,
         text: line.text,
+        autofix: [{ op: "sub", pattern: "\\bssl-min-ver\\s+\\S+", flags: "i", with: "ssl-min-ver TLSv1.2" }],
       });
     }
     if (/\b(no-tlsv13|force-tlsv1[012])\b/i.test(line.code)) {
@@ -234,12 +262,20 @@ function scanHaproxy(content: string): ConfigFinding[] {
         suggestion: "Remove no-tlsv13 / force-tlsv1x and set ssl-min-ver TLSv1.2",
         line: line.n,
         text: line.text,
+        autofix: [
+          { op: "sub", pattern: "\\s+(no-tlsv13|force-tlsv1[0-2])\\b", flags: "gi", with: "" },
+          { op: "append", text: " ssl-min-ver TLSv1.2", unless: "\\bssl-min-ver\\b" },
+        ],
       });
     }
     const curves = line.code.match(/\b(?:ssl-default-bind-curves|curves)\s+(\S+)/i);
     if (curves) {
       sawGroups = true;
-      out.push(...groupFindings(line, curves[1], "ssl-default-bind-curves X25519MLKEM768:X25519:P-384"));
+      out.push(
+        ...groupFindings(line, curves[1], "ssl-default-bind-curves X25519MLKEM768:X25519:P-384", [
+          { op: "sub", pattern: "(\\b(?:ssl-default-bind-curves|curves)\\s+)\\S+", flags: "i", with: "$1X25519MLKEM768:X25519:P-384" },
+        ]),
+      );
     }
   }
   if (!sawGroups && firstSslBind) {
@@ -251,6 +287,8 @@ function scanHaproxy(content: string): ConfigFinding[] {
       suggestion: "ssl-default-bind-curves X25519MLKEM768:X25519:P-384",
       line: firstSslBind.n,
       text: firstSslBind.text,
+      // On the bind line itself: a global ssl-default-bind-curves inserted here would land in the wrong section.
+      autofix: [{ op: "append", text: " curves X25519MLKEM768:X25519:P-384", unless: "\\bcurves\\b" }],
     });
   }
   return out;

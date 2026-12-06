@@ -72,6 +72,32 @@ jobs:
 
 Findings appear as inline annotations on the pull request, the report goes to the job summary, and the full report is uploaded as an artifact. Outputs: `critical`, `high`, `worst`.
 
+## QuantaBot
+
+QuantaBot is a GitHub App that fixes what is safe to fix and opens a pull request. After a repository scan, the **Repository** tab shows a "Fix with QuantaBot" button.
+
+- **What it changes:** TLS versions and key exchange groups in nginx, Apache and HAProxy configs: legacy TLS 1.0/1.1 off, TLS 1.3 on, and the hybrid group `X25519MLKEM768` first. Each edit keeps the file's indentation, line endings and trailing comments.
+- **What it leaves to a person:** everything else, including `sshd_config`, Terraform, certificates and source code. The pull request lists these, plus a "Before merging" checklist (OpenSSL 3.5 or newer, run `nginx -t`, the cost of dropping TLS 1.0/1.1).
+- **How it stays safe:** it re-scans each patched file and keeps a change only if it removes its findings and adds none. It ignores test, example and third-party folders. It writes one commit to its own branch `quantaguard/pqc-fixes`, never to your default branch, and refuses to overwrite that branch if someone else has committed to it. Its token covers one repository and expires within an hour.
+
+### Set up
+
+1. [Create the GitHub App](https://github.com/settings/apps/new?name=QuantumGuard%20Bot&description=Opens%20pull%20requests%20with%20safe%20post-quantum%20TLS%20config%20fixes&url=https%3A%2F%2Fsec.quanta.co.in&public=false&webhook_active=false&contents=write&pull_requests=write&metadata=read). The link fills in the settings: Contents (write), Pull requests (write), Metadata (read), no webhook. The App name only has to be unique on GitHub (`QuantaBot` is taken); QuantaBot finds its own name at runtime, so any name works.
+2. On the App's page, note the **App ID** and generate a **private key** (a `.pem` file).
+3. Install the App on one test repository (Install App, then "Only select repositories").
+4. Set `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE` (the path to the `.pem`) and `QUANTABOT_TOKEN` (any long random string). The feature stays hidden until all three are set.
+5. Scan that repository in the Repository tab, enter `QUANTABOT_TOKEN` when asked, and press the button.
+
+For a repository that has not installed the App, the panel shows an install link instead.
+
+## Tests
+
+```bash
+npm test
+```
+
+Covers the fix planner and a full QuantaBot run against a stubbed GitHub API.
+
 ## Configuration
 
 | Variable | Purpose |
@@ -81,6 +107,8 @@ Findings appear as inline annotations on the pull request, the report goes to th
 | `MONITOR_TOKEN` | Turns on monitoring and is the token you enter in the Monitoring tab |
 | `CRON_SECRET` | Authenticates the scheduled run (`vercel.json` runs it daily at 06:00 UTC) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Monitoring storage on Vercel. Locally a file under `.data/` is used |
+| `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE`, `QUANTABOT_TOKEN` | Turn on QuantaBot (see above). The token is what you enter in the Repository tab |
+| `QUANTABOT_SITE_URL` | Optional. The link in pull request descriptions (default `https://sec.quanta.co.in`) |
 
 
 

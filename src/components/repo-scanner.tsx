@@ -6,6 +6,7 @@ import { MAX_FILE_BYTES, isScannable } from "@/lib/file-kinds";
 import { buildPlan, countBySeverity, emptyPlanMessage, toRepoMarkdown } from "@/lib/plan";
 import { toRepoCbom } from "@/lib/repo-cbom";
 import type { RepoFinding, RepoScan } from "@/lib/repo-types";
+import { QuantabotPanel } from "./quantabot-panel";
 import { CodeBlock } from "./snippets";
 import { StatusBadge } from "./ui";
 
@@ -204,6 +205,7 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
 
       {scan && counts && (
         <>
+          {scan.root !== "upload" && <QuantabotPanel repo={scan.root.split("@")[0]} findings={scan.findings} />}
           <section className="flex flex-wrap items-center gap-3">
             {(["critical", "high", "medium", "info"] as const).map((s) => (
               <div key={s} className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-2">

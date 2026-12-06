@@ -26,7 +26,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "scan": "tsx cli/scan.ts"
+    "scan": "tsx cli/scan.ts",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
