@@ -6,6 +6,8 @@ type Repos =
   | { configured: false }
   | { configured: true; login: string | null; repos: { fullName: string; private: boolean }[]; installUrl: string | null; error?: string };
 
+const PREVIEW = 12;
+
 const AUTH_MESSAGES: Record<string, string> = {
   failed: "GitHub sign-in did not complete. Try again.",
   unavailable: "Sign in with GitHub is not set up on this server.",
@@ -25,6 +27,8 @@ export function QuantabotAccount({
   onPick: (repo: string) => void;
 }) {
   const [data, setData] = useState<Repos | null>(null);
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(() => {
     fetch("/api/quantabot/repos")
@@ -43,6 +47,10 @@ export function QuantabotAccount({
   if (!data?.configured) return null;
 
   const message = authResult && AUTH_MESSAGES[authResult];
+  const q = query.trim().toLowerCase();
+  const matching = data.login ? data.repos.filter((r) => r.fullName.toLowerCase().includes(q)) : [];
+  // A long list is a wall of buttons: show a few until the user filters or asks for the rest.
+  const visible = q || showAll ? matching : matching.slice(0, PREVIEW);
   return (
     <section className="rounded-2xl border border-violet-600/40 bg-violet-600/5 p-5">
       <h2 className="text-sm font-semibold text-zinc-100">QuantaBot</h2>
@@ -73,19 +81,37 @@ export function QuantabotAccount({
           </div>
           {data.error && <p className="text-xs text-red-400">{data.error}</p>}
           {data.repos.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {data.repos.map((r) => (
-                <button
-                  key={r.fullName}
-                  disabled={busy}
-                  onClick={() => onPick(r.fullName)}
-                  className="rounded-lg border border-zinc-700 px-3 py-1.5 font-mono text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  {r.fullName}
-                  {r.private && <span className="ml-1.5 text-zinc-500">private</span>}
+            <>
+              {data.repos.length > PREVIEW && (
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={`Filter ${data.repos.length} repositories`}
+                  aria-label="Filter repositories"
+                  spellCheck={false}
+                  className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-violet-500"
+                />
+              )}
+              <div className="flex flex-wrap gap-2">
+                {visible.map((r) => (
+                  <button
+                    key={r.fullName}
+                    disabled={busy}
+                    onClick={() => onPick(r.fullName)}
+                    className="rounded-lg border border-zinc-700 px-3 py-1.5 font-mono text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    {r.fullName}
+                    {r.private && <span className="ml-1.5 text-zinc-500">private</span>}
+                  </button>
+                ))}
+                {matching.length === 0 && <p className="text-xs text-zinc-500">No repository matches that.</p>}
+              </div>
+              {!q && !showAll && matching.length > PREVIEW && (
+                <button onClick={() => setShowAll(true)} className="w-fit text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline">
+                  Show all {matching.length}
                 </button>
-              ))}
-            </div>
+              )}
+            </>
           ) : (
             !data.error && <p className="text-xs text-zinc-400">QuantaBot is not installed on any repository you can write to yet.</p>
           )}
