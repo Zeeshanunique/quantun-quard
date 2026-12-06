@@ -95,6 +95,18 @@ export function isTestPath(path: string): boolean {
   );
 }
 
+const CI_DIRS = new Set([".github", ".gitlab", ".circleci", ".buildkite", ".azure-pipelines", ".drone", ".woodpecker"]);
+const CI_FILES = new Set([
+  ".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "bitbucket-pipelines.yml", ".drone.yml", "appveyor.yml",
+  ".appveyor.yml", "cloudbuild.yaml", "cloudbuild.yml", "buildspec.yml",
+]);
+
+/** True for CI configuration and scripts, which build and test the code rather than ship cryptography. */
+export function isCiPath(path: string): boolean {
+  const parts = path.split("/");
+  return CI_DIRS.has(parts[0].toLowerCase()) || CI_FILES.has(parts[parts.length - 1].toLowerCase());
+}
+
 /** True when a path (with "/" separators) is a file the scanner can use. */
 export function isScannable(path: string): boolean {
   const parts = path.split("/");

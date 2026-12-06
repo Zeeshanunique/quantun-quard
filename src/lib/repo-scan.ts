@@ -3,7 +3,7 @@ import path from "node:path";
 import { keystoreFinding, scanCertFile, scanPrivateKeys, type CertFinding } from "./cert-scan";
 import { scanCode } from "./code-scan";
 import { detectKind, scanConfig } from "./config-scan";
-import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile, isTestPath } from "./file-kinds";
+import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isCiPath, isKeystoreFile, isKnownFile, isTestPath } from "./file-kinds";
 import { SEVERITY_RANK, type RepoFinding, type RepoScan } from "./repo-types";
 
 export { SEVERITY_RANK };
@@ -69,10 +69,16 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
     }
   }
   if (isCodeFile(name)) {
-    // Test code exercises crypto rather than shipping it, so its findings are inventory, not the migration plan.
+    // Test code and CI configuration exercise crypto rather than ship it, so their findings are inventory,
+    // not the migration plan. Private keys found there keep their severity (see addCertFindings).
     const testFile = isTestPath(file);
+    const ciFile = !testFile && isCiPath(file);
     for (const f of scanCode(name, content)) {
-      const finding = testFile ? asTestFinding(f, "Test code", "This is test code: change it when the code it tests moves.") : f;
+      const finding = testFile
+        ? asTestFinding(f, "Test code", "This is test code: change it when the code it tests moves.")
+        : ciFile
+          ? asTestFinding(f, "CI config", "This is CI configuration that builds or tests the code, not code that ships.")
+          : f;
       result.findings.push({ source: "code", file, ...finding });
     }
   }
