@@ -36,6 +36,7 @@ function shortName(subject: string): string {
 
 const LABELS: Record<string, string> = {
   "ec-p256": "ECDSA / ECDH P-256 (secp256r1)",
+  "ec-secp256k1": "ECDSA / Schnorr secp256k1",
   "ec-p384": "ECDSA / ECDH P-384",
   "ec-p521": "ECDSA / ECDH P-521",
   x25519: "X25519 key exchange",
@@ -53,6 +54,8 @@ export function algorithmLabel(id: string): string {
 /** Accept friendly names ("P-256", "secp256r1", "rsa 2048") and return an algorithm id. */
 export function normalizeAlgorithm(input: string): string | null {
   const s = input.toLowerCase().replace(/[\s_]/g, "");
+  // Before P-256: "secp256k1" contains "p256".
+  if (s.includes("secp256k1")) return "ec-secp256k1";
   if (/(^|[^0-9])(p-?256|secp256r1|prime256v1)/.test(s)) return "ec-p256";
   if (/(p-?384|secp384r1)/.test(s)) return "ec-p384";
   if (/(p-?521|secp521r1)/.test(s)) return "ec-p521";

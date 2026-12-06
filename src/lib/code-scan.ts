@@ -95,6 +95,21 @@ const RULES: Rule[] = [
           category: "signature",
         }
       : null,
+  // secp256k1: Bitcoin, Ethereum and most blockchains (ECDSA and BIP-340 Schnorr).
+  (line) =>
+    /secp256k1|\bbtcec\b|\bcoincurve\b|\bk256::/i.test(line)
+      ? {
+          ruleId: "code-secp256k1",
+          severity: "medium",
+          title: "secp256k1 curve",
+          detail:
+            "secp256k1 (ECDSA and Schnorr signatures in Bitcoin, Ethereum and most blockchains) is broken by a large quantum computer, like every elliptic curve, and is outside the curves the NSA advisory accepts.",
+          suggestion:
+            "Inventory where these keys protect funds or identities, and track the post-quantum signature proposals for your chain (ML-DSA, SLH-DSA or hash-based schemes).",
+          algorithm: "ec-secp256k1",
+          category: "signature",
+        }
+      : null,
   (line) =>
     /\b(secp192r1|secp224r1|P-?192|P-?224|prime192v1)\b/i.test(line)
       ? {
@@ -213,7 +228,7 @@ const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|kyber|dilithium|sphincs|s
 const NO_PQ_CHECK = new Set([".yml", ".yaml"]);
 
 /** Findings reported once per file, with a line count, because one use is spread over many lines. */
-const ONCE_PER_FILE = new Set(["code-aes128"]);
+const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1"]);
 
 function isComment(trimmed: string, hashComments: boolean): boolean {
   return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));

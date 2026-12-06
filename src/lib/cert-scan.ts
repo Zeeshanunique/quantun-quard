@@ -116,6 +116,9 @@ function keyFindings(algorithm: string, keyLabel: string, ca: boolean, base: Pic
     }
     return findings;
   }
+  if (algorithm === "ec-secp256k1") {
+    return [make("cert-non-cnsa-key", "medium", "ECDSA secp256k1 key", "secp256k1 is outside the curves the NSA advisory accepts, and is quantum-vulnerable.", "Inventory where this key is used, and plan for ML-DSA.")];
+  }
   if (algorithm === "ec-p384" || algorithm === "ec-p521" || algorithm === "ed25519" || algorithm === "ed448") {
     return [make("cert-quantum-vulnerable", "info", `${keyLabel} key`, "Fine today, but elliptic-curve keys are broken by a large quantum computer.", "Inventory it and plan for ML-DSA when your CA and clients support it.")];
   }
