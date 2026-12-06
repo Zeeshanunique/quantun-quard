@@ -327,8 +327,26 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
   let sawPq = NO_PQ_CHECK.has(ext);
   const perFile = new Map<string, { finding: CodeFinding; lines: number }>();
 
+  // Multi-line comments and Python docstrings are prose ("TLS support for 3DES"), not code. A block only
+  // starts when the comment opens a line, so a string such as "src/**/*.ts" never switches scanning off.
+  const python = ext === ".py";
+  let blockEnd: string | null = null;
+
   content.split(/\r?\n/).forEach((raw, index) => {
     const text = raw.trim();
+    if (blockEnd) {
+      if (text.includes(blockEnd)) blockEnd = null;
+      return;
+    }
+    if (!hashComments && text.startsWith("/*")) {
+      if (!text.slice(2).includes("*/")) blockEnd = "*/";
+      return;
+    }
+    if (python && (text.startsWith('"""') || text.startsWith("'''"))) {
+      const quote = text.slice(0, 3);
+      if (!text.slice(3).includes(quote)) blockEnd = quote;
+      return;
+    }
     if (!text || text.length > 400 || isComment(text, hashComments)) return;
 
     const hits: Hit[] = [];

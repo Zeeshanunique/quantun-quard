@@ -91,6 +91,8 @@ const isGoTestPackage = (dir: string) => GO_TEST_PACKAGE.test(dir) && !NOT_TEST_
 
 /** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */
 const TEST_FILE = [
+  // Rust test modules kept in their own file (src/hpke/tests.rs).
+  /^tests?\.rs$/,
   // Go test helpers exported for other packages' tests (vault/testing.go), so not named *_test.go.
   /^(testing|testutils?|testhelpers?|test_?helpers?)\.go$/i,
   /_test\.(go|py|rb|exs?|rs)$/i,
@@ -159,7 +161,7 @@ export function isExamplePath(path: string): boolean {
 }
 
 /** Benchmarks exercise algorithms to measure speed (nodejs/node benchmark/crypto/keygen.js), not to protect data. */
-const BENCHMARK_DIRS = new Set(["benchmark", "benchmarks", "bench"]);
+const BENCHMARK_DIRS = new Set(["benchmark", "benchmarks", "bench", "benches"]);
 
 export function isBenchmarkPath(path: string): boolean {
   return path
