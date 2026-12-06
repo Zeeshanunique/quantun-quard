@@ -59,15 +59,32 @@ export type PlanItem = {
   standard: Standard;
 };
 
+/** Key sizes in titles ("RSA-2047 key", "Diffie-Hellman (1024-bit)") vary per finding but are one problem. */
+const SIZE_IN_TITLE = /(RSA-)(\d+)|\((\d+)-bit\)/;
+
+function sizeKey(title: string): string {
+  return title.replace(SIZE_IN_TITLE, (_, rsa: string | undefined) => (rsa ? "RSA-#" : "(#-bit)"));
+}
+
+/** "RSA-512/1024/2047 key" (or "RSA-512…2047 key" past four sizes) for a group, or the title itself for one size. */
+function groupTitle(items: RepoFinding[]): string {
+  const sizes = [...new Set(items.map((f) => Number(f.title.match(SIZE_IN_TITLE)?.slice(2).find(Boolean))).filter(Boolean))];
+  if (sizes.length < 2) return items[0].title;
+  sizes.sort((a, b) => a - b);
+  const list = sizes.length > 4 ? `${sizes[0]}…${sizes[sizes.length - 1]}` : sizes.join("/");
+  return items[0].title.replace(SIZE_IN_TITLE, (_, rsa: string | undefined) => (rsa ? `RSA-${list}` : `(${list}-bit)`));
+}
+
 /**
  * One entry per actionable problem, worst severity first, then most occurrences. Info-level inventory
- * notes are excluded. Grouped by rule and title, since one rule can cover several algorithms (MD5 and SHA-1).
+ * notes are excluded. Grouped by rule and title, since one rule can cover several algorithms (MD5 and
+ * SHA-1), with key sizes folded together so RSA-2040 and RSA-2047 do not become separate items.
  */
 export function buildPlan(findings: RepoFinding[]): PlanItem[] {
   const groups = new Map<string, RepoFinding[]>();
   for (const f of findings) {
     if (f.severity === "info") continue;
-    const key = `${f.ruleId}\u0000${f.title}`;
+    const key = `${f.ruleId}\u0000${sizeKey(f.title)}`;
     groups.set(key, [...(groups.get(key) ?? []), f]);
   }
 
@@ -77,7 +94,7 @@ export function buildPlan(findings: RepoFinding[]): PlanItem[] {
       return {
         ruleId: worst.ruleId,
         severity: worst.severity,
-        title: worst.title,
+        title: groupTitle(items),
         count: items.length,
         where: items.slice(0, 3).map((f) => `${f.file}:${f.line}`),
         fix: worst.suggestion,

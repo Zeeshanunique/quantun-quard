@@ -55,6 +55,8 @@ export function isCodeFile(filename: string): boolean {
 const TEST_DIRS = new Set([
   "test", "tests", "__tests__", "spec", "specs", "testdata", "test-data", "test_data", "fixtures",
   "__fixtures__", "testing", "testutil", "testutils", "mocks", "__mocks__",
+  // Test vectors: known-answer keys, certificates and key stores (pyca/cryptography keeps thousands).
+  "vectors", "test-vectors", "test_vectors", "testvectors", "kat",
 ]);
 
 /** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */

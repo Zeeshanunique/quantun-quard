@@ -23,6 +23,7 @@ const HASH_COMMENT = new Set([".py", ".sh", ".bash", ".rb", ".yml", ".yaml", ".p
 
 const KNOWN_SIZES = /\b(512|768|1024|1536|2048|3072|4096|7680|8192|15360)\b/;
 const bitsIn = (line: string, pattern = KNOWN_SIZES) => Number(line.match(pattern)?.[1]) || 0;
+const RSA_SIZES = new Set([512, 768, 1024, 1536, 2048, 3072, 4096, 7680, 8192, 15360]);
 
 function rsaHit(bits: number): Hit {
   const base = { algorithm: `rsa-${bits}`, category: "signature" as const };
@@ -68,9 +69,16 @@ const RULES: Rule[] = [
   (line, ctx) => {
     // modulusLength is RSA/DSA only. The other names are shared with DH, so skip them when the file also uses DH.
     const modulus = Number(line.match(/modulusLength\s*[:=]\s*(\d{3,5})/)?.[1]);
-    const shared = Number(line.match(/(?:key_size|keysize|key_length)\s*[:=]\s*(\d{3,5})|\.initialize\(\s*(\d{3,5})/i)?.slice(1).find(Boolean));
+    // Standalone names (or RSA_KEY_SIZE), so constants like _MLDSA44_PUBLIC_KEY_LENGTH = 1312 are not read as RSA sizes.
+    const shared = Number(
+      line
+        .match(/(?<![A-Za-z0-9_])(?:rsa_?)?(?:key_size|keysize|key_length)\s*[:=]\s*(\d{3,5})|\.initialize\(\s*(\d{3,5})/i)
+        ?.slice(1)
+        .find(Boolean),
+    );
     // The shared names also size EC keys (initialize(256)), and no real RSA key is under 512 bits.
-    const bits = modulus || (ctx.dh || shared < 512 ? 0 : shared);
+    // Shared names also size EC keys (initialize(256)) and other lengths, so only accept real RSA sizes.
+    const bits = modulus || (ctx.dh || !RSA_SIZES.has(shared) ? 0 : shared);
     return bits && ctx.rsa ? rsaHit(bits) : null;
   },
 
