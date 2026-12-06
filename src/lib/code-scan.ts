@@ -24,6 +24,8 @@ const HASH_COMMENT = new Set([".py", ".sh", ".bash", ".rb", ".yml", ".yaml", ".p
 const KNOWN_SIZES = /\b(512|768|1024|1536|2048|3072|4096|7680|8192|15360)\b/;
 const bitsIn = (line: string, pattern = KNOWN_SIZES) => Number(line.match(pattern)?.[1]) || 0;
 const RSA_SIZES = new Set([512, 768, 1024, 1536, 2048, 3072, 4096, 7680, 8192, 15360]);
+/** Hybrid post-quantum group names that contain "x25519" but are not classical X25519. */
+const HYBRID_GROUP_NAMES = /x25519[-_]?(mlkem|kyber)\d*|mlkem\d*[-_]?x25519|x25519kyber\d*draft\d*/gi;
 
 function rsaHit(bits: number): Hit {
   const base = { algorithm: `rsa-${bits}`, category: "signature" as const };
@@ -95,6 +97,37 @@ const RULES: Rule[] = [
           category: "signature",
         }
       : null,
+  // Curve25519 key agreement (X25519): Signal, WireGuard, TLS, libsodium crypto_box. Hybrid group
+  // names such as X25519MLKEM768 are post-quantum key exchange, not X25519 on its own.
+  (line) =>
+    /x25519|curve25519|crypto_box|crypto_kx|crypto_scalarmult/i.test(line.replace(HYBRID_GROUP_NAMES, ""))
+      ? {
+          ruleId: "code-x25519",
+          severity: "medium",
+          title: "X25519 key exchange",
+          detail:
+            "X25519 (Curve25519 Diffie-Hellman) is broken by a large quantum computer, so traffic or messages recorded today can be decrypted later.",
+          suggestion:
+            "Combine it with ML-KEM in a hybrid (X25519MLKEM768 in TLS, PQXDH-style handshakes in messaging) so the result stays secret if either part holds.",
+          algorithm: "x25519",
+          category: "key-exchange",
+        }
+      : null,
+  // EdDSA signatures (Ed25519, Ed448, XEdDSA): SSH keys, Signal, libsodium crypto_sign, Go crypto/ed25519.
+  (line) => {
+    if (!/ed25519|ed448|eddsa|crypto_sign/i.test(line)) return null;
+    const ed448 = /ed448/i.test(line) && !/ed25519/i.test(line);
+    return {
+      ruleId: "code-eddsa",
+      severity: "medium",
+      title: ed448 ? "Ed448 signatures" : "Ed25519 signatures",
+      detail:
+        "EdDSA is broken by a large quantum computer, and the NSA advisory flags it alongside elliptic curves other than P-384 and P-521.",
+      suggestion: "Inventory where these signatures authenticate identities or software, and plan for ML-DSA (or hybrid signatures where available).",
+      algorithm: ed448 ? "ed448" : "ed25519",
+      category: "signature",
+    };
+  },
   // secp256k1: Bitcoin, Ethereum and most blockchains (ECDSA and BIP-340 Schnorr).
   (line) =>
     /secp256k1|\bbtcec\b|\bcoincurve\b|\bk256::/i.test(line)
@@ -158,7 +191,7 @@ const RULES: Rule[] = [
 
   // Classic Diffie-Hellman.
   (line) => {
-    if (!/(DH_generate_parameters|DH_new|createDiffieHellman|DiffieHellman|dh\.generate_parameters|DHParameterSpec|\bmodp\d*\b|\bgroup14\b|dhparam)/i.test(line)) {
+    if (!/(DH_generate_parameters|DH_new|createDiffieHellman|DiffieHellman|dh\.generate_parameters|DHParameterSpec|\bmodp\d*\b|\bgroup14\b|(?<![A-Za-z])dhparam)/i.test(line)) {
       return null;
     }
     const bits = bitsIn(line);
@@ -170,7 +203,7 @@ const RULES: Rule[] = [
       detail: weak
         ? "DH groups under 2048 bits can be broken today (see Logjam)."
         : "Finite-field DH is broken by a large quantum computer.",
-      suggestion: "Replace with ECDH on X25519 or P-384 now, and a hybrid X25519MLKEM768 or ML-KEM key exchange where supported.",
+      suggestion: "Move to a hybrid X25519MLKEM768 or ML-KEM key exchange where supported, with ECDH on P-384 as a bridge.",
       algorithm: bits ? `dh-${bits}` : "dh",
       category: "key-exchange",
     };
@@ -250,7 +283,7 @@ const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|kyber|dilithium|sphincs|s
 const NO_PQ_CHECK = new Set([".yml", ".yaml"]);
 
 /** Findings reported once per file, with a line count, because one use is spread over many lines. */
-const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1", "code-pairing-curve"]);
+const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1", "code-pairing-curve", "code-x25519", "code-eddsa"]);
 
 function isComment(trimmed: string, hashComments: boolean): boolean {
   return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));
@@ -260,7 +293,7 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
   const dot = filename.lastIndexOf(".");
   const hashComments = HASH_COMMENT.has(dot === -1 ? "" : filename.slice(dot).toLowerCase()) || CODE_NAMES.has(filename.toLowerCase());
   // "rsa" as a token (RSA, rsa.GenerateKey, RSA_new, "RSA"), not inside words like "conversation".
-  const ctx: Context = { rsa: /\b(RSA|Rsa)|\brsa(?![a-z])/.test(content), dh: /diffie|\bdh\b|dhparam/i.test(content) };
+  const ctx: Context = { rsa: /\b(RSA|Rsa)|\brsa(?![a-z])/.test(content), dh: /diffie|\bdh\b|(?<![A-Za-z])dhparam/i.test(content) };
 
   const out: CodeFinding[] = [];
   const seen = new Set<string>();
@@ -306,6 +339,13 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
       out.push(finding);
     }
   });
+  // X25519 next to a post-quantum KEM in the same file is a hybrid, the recommended setup, so it is inventory.
+  const x25519 = perFile.get("code-x25519:x25519")?.finding;
+  if (x25519 && PQ_PATTERN.test(content)) {
+    x25519.severity = "info";
+    x25519.title = "X25519 key exchange (hybrid with post-quantum)";
+    x25519.detail = `${x25519.detail} This file also uses a post-quantum algorithm, so it is likely a hybrid, which is the recommended setup.`;
+  }
   for (const { finding, lines } of perFile.values()) {
     if (lines > 1) finding.detail = `${finding.detail} Found on ${lines} lines in this file; the first is shown.`;
   }
