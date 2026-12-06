@@ -9,7 +9,20 @@ export type FileFix = {
   kind: ConfigKind;
   /** New file content, with the original line endings. */
   content: string;
-  changes: { line: number; before: string; after: string; ruleIds: string[]; titles: string[] }[];
+  changes: {
+    line: number;
+    before: string;
+    /** The line and any inserted lines, newline-separated (kept for callers that only need the text). */
+    after: string;
+    /** Whether the line itself changed. False when QuantaBot only inserted lines after it. */
+    lineChanged: boolean;
+    /** Lines inserted after this one. */
+    inserted: string[];
+    /** A trailing comment kept on a changed line: it may no longer describe the new setting. */
+    comment?: string;
+    ruleIds: string[];
+    titles: string[];
+  }[];
 };
 
 export type SkippedFix = { path: string; reason: string };
@@ -32,17 +45,22 @@ export function fixableFindings(path: string, content: string): ConfigFinding[] 
 
 const indentOf = (raw: string) => raw.match(/^\s*/)?.[0] ?? "";
 
-/** Split a config line into its directive and a trailing # comment, so edits never touch the comment. */
-function splitComment(raw: string): { code: string; comment: string } {
+/**
+ * Split a config line into its directive and a trailing # comment, so edits never touch the comment. The
+ * whitespace before the comment is kept as written, so alignment survives the edit.
+ */
+function splitComment(raw: string): { code: string; gap: string; comment: string } {
   const hash = raw.indexOf("#");
-  return hash === -1 ? { code: raw.trimEnd(), comment: "" } : { code: raw.slice(0, hash).trimEnd(), comment: raw.slice(hash) };
+  if (hash === -1) return { code: raw.trimEnd(), gap: "", comment: "" };
+  const code = raw.slice(0, hash).trimEnd();
+  return { code, gap: raw.slice(code.length, hash) || " ", comment: raw.slice(hash) };
 }
 
 /** Applies one finding's edits to a line. Returns the new line and any lines to insert after it. */
 function applyEdits(raw: string, edits: ConfigEdit[]): { line: string; insertAfter: string[] } {
   const indent = indentOf(raw);
   const split = splitComment(raw);
-  const { comment } = split;
+  const { gap, comment } = split;
   let { code } = split;
   const insertAfter: string[] = [];
   for (const edit of edits) {
@@ -61,7 +79,7 @@ function applyEdits(raw: string, edits: ConfigEdit[]): { line: string; insertAft
         break;
     }
   }
-  return { line: comment ? `${code} ${comment}` : code, insertAfter };
+  return { line: comment ? `${code}${gap}${comment}` : code, insertAfter };
 }
 
 /** Findings that identify the same problem across a re-scan (line numbers can shift after an insert). */
@@ -100,10 +118,15 @@ export function planFileFix(path: string, content: string): FileFix | SkippedFix
     const { line, insertAfter } = applyEdits(raw, edits);
     if (line !== raw) lines[lineNo - 1] = line;
     if (insertAfter.length) inserts.set(lineNo, insertAfter);
+    const lineChanged = line !== raw;
+    const comment = lineChanged ? splitComment(raw).comment.trim() : "";
     changes.push({
       line: lineNo,
       before: raw.trim(),
-      after: [...(line !== raw ? [line.trim()] : [raw.trim()]), ...insertAfter.map((l) => l.trim())].join("\n"),
+      after: [line.trim(), ...insertAfter.map((l) => l.trim())].join("\n"),
+      lineChanged,
+      inserted: insertAfter.map((l) => l.trim()),
+      ...(comment ? { comment } : {}),
       ruleIds: [...new Set(findings.map((f) => f.ruleId))],
       titles: [...new Set(findings.map((f) => f.title))],
     });

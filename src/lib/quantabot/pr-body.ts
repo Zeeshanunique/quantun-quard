@@ -34,7 +34,11 @@ export function prBody({ repo, plan, remaining, truncated }: { repo: string; pla
   for (const f of plan.fixes) {
     for (const c of f.changes) {
       out.push(`**${code(`${f.path}:${c.line}`)}**: ${c.titles.join("; ")}`, "", "```diff");
-      out.push(`- ${c.before}`, ...c.after.split("\n").map((l) => `+ ${l}`), "```", "");
+      // An unchanged line is context (two spaces), so an insertion does not read as a removal.
+      if (c.lineChanged) out.push(`- ${c.before}`, `+ ${c.after.split("\n")[0]}`);
+      else out.push(`  ${c.before}`);
+      out.push(...c.inserted.map((l) => `+ ${l}`), "```", "");
+      if (c.comment) out.push(`> The comment on this line (${code(c.comment)}) was kept as written. Check it still describes the new setting.`, "");
     }
   }
 

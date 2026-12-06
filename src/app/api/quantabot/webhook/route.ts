@@ -39,6 +39,13 @@ export async function POST(req: Request) {
   after(async () => {
     try {
       const targets = targetsFor(event, payload, `${await appSlug()}[bot]`);
+      // One line per delivery, so a missing or ignored event is visible in the logs.
+      console.log(
+        "QuantaBot webhook received",
+        `${event}${payload.action ? `.${payload.action}` : ""}`,
+        payload.repository?.full_name ?? `${payload.repositories?.length ?? payload.repositories_added?.length ?? 0} repos`,
+        `targets=${targets.length}`,
+      );
       for (const repo of targets) {
         if (claim(repo, COOLDOWN_MS) > 0) continue;
         const job = enqueue(() => runQuantabot(repo));

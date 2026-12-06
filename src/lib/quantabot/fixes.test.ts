@@ -143,3 +143,24 @@ describe("planFixes", () => {
     assert.match(plan.skipped[0].reason, /UTF-8/);
   });
 });
+
+describe("comments and insert-only changes", () => {
+  it("keeps the spacing before a trailing comment and reports the comment for review", () => {
+    const conf = "server {\n    ssl_certificate /x.pem;\n    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;  # legacy clients\n    ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;\n}\n";
+    const fix = planFileFix("deploy/nginx.conf", conf);
+    assert.ok(fix && !("reason" in fix));
+    assert.equal(fix.content.split("\n")[2], "    ssl_protocols TLSv1.2 TLSv1.3;  # legacy clients");
+    assert.equal(fix.changes[0].comment, "# legacy clients");
+    assert.equal(fix.changes[0].lineChanged, true);
+  });
+
+  it("marks a line that only gets an insertion after it as unchanged", () => {
+    const conf = "<VirtualHost *:443>\n    SSLCertificateFile /etc/ssl/t.pem\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n</VirtualHost>\n";
+    const fix = planFileFix("deploy/apache-ssl.conf", conf);
+    assert.ok(fix && !("reason" in fix));
+    const change = fix.changes.find((c) => c.line === 2)!;
+    assert.equal(change.lineChanged, false);
+    assert.deepEqual(change.inserted, ["SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp384r1"]);
+    assert.equal(change.comment, undefined);
+  });
+});
