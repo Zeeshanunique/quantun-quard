@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { parseGithubRepo } from "@/lib/github";
 import { findInstallation, quantabotConfigured } from "@/lib/quantabot/github-app";
 import { installUrl } from "@/lib/quantabot/run";
@@ -5,6 +6,8 @@ import { clientIp, consume, tooManyRequests } from "@/lib/rate-limit";
 
 /** Whether QuantaBot is set up on this server, and installed on a repository. Reveals nothing private. */
 export async function GET(req: Request) {
+  // Read env per request: without this the route is prerendered at build time, before the env exists.
+  await connection();
   if (!quantabotConfigured() || !process.env.QUANTABOT_TOKEN) return Response.json({ configured: false });
 
   const limit = consume(`qb-status:${clientIp(req)}`, 1, 30, 60_000);
