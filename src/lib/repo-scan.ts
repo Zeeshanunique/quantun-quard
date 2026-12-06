@@ -4,7 +4,7 @@ import { keystoreFinding, scanCertFile, scanPrivateKeys, type CertFinding } from
 import { scanCode } from "./code-scan";
 import { detectKind, scanConfig } from "./config-scan";
 import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile, isTestPath } from "./file-kinds";
-import { SEVERITY_RANK, type RepoScan } from "./repo-types";
+import { SEVERITY_RANK, type RepoFinding, type RepoScan } from "./repo-types";
 
 export { SEVERITY_RANK };
 export type { RepoFinding, RepoScan } from "./repo-types";
@@ -13,25 +13,24 @@ function emptyScan(root: string): RepoScan {
   return { root, filesScanned: 0, truncated: false, findings: [], assets: [] };
 }
 
+/** Turns a finding in test code or a test fixture into info-level inventory, so it stays listed but out of the fix list. */
+function asTestFinding<T extends { severity: RepoFinding["severity"]; title: string; detail: string }>(f: T, label: string, note: string): T {
+  if (f.severity === "info") return f;
+  return { ...f, severity: "info", title: `${label}: ${f.title}`, detail: `${f.detail} ${note}` };
+}
+
 /**
- * Private keys under test folders are almost always fixtures, so they become info-level inventory
- * instead of crowding out real problems. Certificates and code findings keep their severity.
+ * Private keys in test files are almost always fixtures, so they become info-level inventory instead
+ * of crowding out real problems. Certificates keep their severity: a test CA can mirror a real one.
  */
 function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
   const testFile = isTestPath(file);
   for (const { privateKey, ...f } of findings) {
-    if (privateKey && testFile) {
-      result.findings.push({
-        source: "cert",
-        file,
-        ...f,
-        severity: "info",
-        title: `Test fixture: ${f.title}`,
-        detail: `${f.detail} It is in a test folder, so it is most likely a fixture: make sure it is not used outside tests.`,
-      });
-    } else {
-      result.findings.push({ source: "cert", file, ...f });
-    }
+    const finding =
+      privateKey && testFile
+        ? asTestFinding(f, "Test fixture", "It is in test files, so it is most likely a fixture: make sure it is not used outside tests.")
+        : f;
+    result.findings.push({ source: "cert", file, ...finding });
   }
 }
 
@@ -65,7 +64,12 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
     }
   }
   if (isCodeFile(name)) {
-    for (const f of scanCode(name, content)) result.findings.push({ source: "code", file, ...f });
+    // Test code exercises crypto rather than shipping it, so its findings are inventory, not the migration plan.
+    const testFile = isTestPath(file);
+    for (const f of scanCode(name, content)) {
+      const finding = testFile ? asTestFinding(f, "Test code", "This is test code: change it when the code it tests moves.") : f;
+      result.findings.push({ source: "code", file, ...finding });
+    }
   }
 }
 

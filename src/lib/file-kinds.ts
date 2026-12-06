@@ -57,13 +57,23 @@ const TEST_DIRS = new Set([
   "__fixtures__", "testing", "testutil", "testutils", "mocks", "__mocks__",
 ]);
 
-/** True for files under a test or fixture folder, such as tests/_support/rsa.key or src/__tests__/keys.ts. */
+/** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */
+const TEST_FILE = [
+  /_test\.(go|py|rb|exs?|rs)$/i,
+  /^test_[^/]*\.py$/i,
+  /\.(test|spec)\.[cm]?[jt]sx?$/i,
+  /_spec\.rb$/i,
+  /[a-z0-9](Test|Tests|IT)\.(java|kt|scala|cs)$/, // not "Spec": KeySpec.java is crypto code
+];
+
+/**
+ * True for test files and fixtures: anything under a test folder (tests/_support/rsa.key,
+ * src/__tests__/keys.ts) or a test file by naming convention (crypto_test.go, Foo.spec.ts, KeyTest.java).
+ */
 export function isTestPath(path: string): boolean {
-  return path
-    .toLowerCase()
-    .split("/")
-    .slice(0, -1)
-    .some((dir) => TEST_DIRS.has(dir));
+  const parts = path.split("/");
+  const name = parts[parts.length - 1];
+  return parts.slice(0, -1).some((dir) => TEST_DIRS.has(dir.toLowerCase())) || TEST_FILE.some((re) => re.test(name));
 }
 
 /** True when a path (with "/" separators) is a file the scanner can use. */
