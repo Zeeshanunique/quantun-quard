@@ -205,7 +205,15 @@ const RULES: Rule[] = [
       : null,
 ];
 
-const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|liboqs|\boqs\b|kyber|dilithium|sphincs|slh[-_]?dsa|sntrup761)/i;
+/**
+ * Post-quantum algorithms and liboqs APIs. Not the bare token "oqs", which matches the project name in
+ * every liboqs file. Not checked in YAML, where it is CI configuration rather than crypto in use.
+ */
+const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|kyber|dilithium|sphincs|slh[-_]?dsa|sntrup761|falcon[-_]?(512|1024)|fn[-_]?dsa|\bOQS_(KEM|SIG)|oqs\.(KeyEncapsulation|Signature)|liboqs)/i;
+const NO_PQ_CHECK = new Set([".yml", ".yaml"]);
+
+/** Findings reported once per file, with a line count, because one use is spread over many lines. */
+const ONCE_PER_FILE = new Set(["code-aes128"]);
 
 function isComment(trimmed: string, hashComments: boolean): boolean {
   return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));
@@ -219,7 +227,9 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
 
   const out: CodeFinding[] = [];
   const seen = new Set<string>();
-  let sawPq = false;
+  const ext = dot === -1 ? "" : filename.slice(dot).toLowerCase();
+  let sawPq = NO_PQ_CHECK.has(ext);
+  const perFile = new Map<string, { finding: CodeFinding; lines: number }>();
 
   content.split(/\r?\n/).forEach((raw, index) => {
     const text = raw.trim();
@@ -247,8 +257,18 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
       const key = `${hit.ruleId}:${index}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ ...hit, line: index + 1, text });
+      const once = ONCE_PER_FILE.has(hit.ruleId) ? perFile.get(hit.ruleId) : undefined;
+      if (once) {
+        once.lines++;
+        continue;
+      }
+      const finding = { ...hit, line: index + 1, text };
+      if (ONCE_PER_FILE.has(hit.ruleId)) perFile.set(hit.ruleId, { finding, lines: 1 });
+      out.push(finding);
     }
   });
+  for (const { finding, lines } of perFile.values()) {
+    if (lines > 1) finding.detail = `${finding.detail} Found on ${lines} lines in this file; the first is shown.`;
+  }
   return out;
 }

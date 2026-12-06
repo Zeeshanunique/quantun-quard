@@ -104,11 +104,11 @@ export function buildPlan(findings: RepoFinding[]): PlanItem[] {
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.count - a.count);
 }
 
-/** What to say when nothing needs fixing now. Info findings are still quantum-vulnerable, so never call them "none". */
+/** What to say when nothing needs fixing now. Info findings still matter for the inventory, so never call them "none". */
 export function emptyPlanMessage(infoCount: number): string {
   return infoCount === 0
     ? "No quantum-vulnerable or weak cryptography found in the files scanned."
-    : `Nothing needs fixing now. ${infoCount} info finding${infoCount === 1 ? " is" : "s are"} quantum-vulnerable cryptography that is acceptable today: inventory ${infoCount === 1 ? "it" : "them"} for your post-quantum migration.`;
+    : `Nothing needs fixing now. ${infoCount} info finding${infoCount === 1 ? "" : "s"} to inventory: cryptography that is acceptable today but should be tracked for the post-quantum migration, plus any test fixtures and test code.`;
 }
 
 export function countBySeverity(findings: RepoFinding[]): Record<Severity, number> {
