@@ -59,6 +59,9 @@ const TEST_DIRS = new Set([
   "vectors", "test-vectors", "test_vectors", "testvectors", "kat",
 ]);
 
+/** Folders of generated test vectors, such as custom-vectors/ or wycheproof_vectors/. */
+const TEST_VECTOR_DIR = /[-_]vectors$/i;
+
 /** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */
 const TEST_FILE = [
   /_test\.(go|py|rb|exs?|rs)$/i,
@@ -75,7 +78,10 @@ const TEST_FILE = [
 export function isTestPath(path: string): boolean {
   const parts = path.split("/");
   const name = parts[parts.length - 1];
-  return parts.slice(0, -1).some((dir) => TEST_DIRS.has(dir.toLowerCase())) || TEST_FILE.some((re) => re.test(name));
+  return (
+    parts.slice(0, -1).some((dir) => TEST_DIRS.has(dir.toLowerCase()) || TEST_VECTOR_DIR.test(dir)) ||
+    TEST_FILE.some((re) => re.test(name))
+  );
 }
 
 /** True when a path (with "/" separators) is a file the scanner can use. */

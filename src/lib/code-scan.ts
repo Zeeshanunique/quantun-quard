@@ -102,7 +102,7 @@ const RULES: Rule[] = [
           severity: "high",
           title: "Elliptic curve below 256 bits",
           detail: "Curves under 256 bits do not provide modern classical security.",
-          suggestion: "Use at least P-384 or Ed25519.",
+          suggestion: "Use P-384 (the NSA advisory also flags EdDSA), and plan hybrid or ML-KEM / ML-DSA.",
           algorithm: "ec-p224",
           category: "signature",
         }
