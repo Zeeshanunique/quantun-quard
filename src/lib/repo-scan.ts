@@ -28,8 +28,9 @@ const CODE_NOTE: Record<PathRole, [label: string, note: string]> = {
 
 /**
  * Keys, key stores and certificates in tests, test vectors and examples are fixtures, so they become
- * info-level inventory. Bundled third-party certificates are the dependency's concern. A private key
- * anywhere else (including third-party and CI folders) is a leak and keeps its severity.
+ * info-level inventory. Certificates in bundled third-party code or CI folders are the dependency's or the
+ * build's concern. A private key anywhere else (including third-party and CI folders) is a leak and keeps
+ * its severity.
  */
 function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
   const role = pathRole(file);
@@ -46,6 +47,8 @@ function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]
       );
     } else if (role === "third-party" && !privateKey) {
       finding = asTestFinding(f, "Third-party", "It is in bundled third-party code: update the dependency rather than editing it.");
+    } else if (role === "ci" && !privateKey) {
+      finding = asTestFinding(f, "CI fixture", "It is in CI configuration, which uses it to build or test, not to serve.");
     }
     result.findings.push({ source: "cert", file, ...finding });
   }

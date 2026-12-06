@@ -57,6 +57,8 @@ const TEST_DIRS = new Set([
   "__fixtures__", "testing", "testutil", "testutils", "mocks", "__mocks__",
   // Test vectors: known-answer keys, certificates and key stores (pyca/cryptography keeps thousands).
   "vectors", "test-vectors", "test_vectors", "testvectors", "kat",
+  // Integration and end-to-end tests. Not integration/ or integrations/, which are often real code.
+  "e2e", "integtest", "itest", "integration-tests", "integration_tests", "integrationtest", "integrationtests",
 ]);
 
 /**
@@ -82,6 +84,8 @@ const isGoTestPackage = (dir: string) => GO_TEST_PACKAGE.test(dir) && !NOT_TEST_
 
 /** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */
 const TEST_FILE = [
+  // Go test helpers exported for other packages' tests (vault/testing.go), so not named *_test.go.
+  /^(testing|testutils?|testhelpers?|test_?helpers?)\.go$/i,
   /_test\.(go|py|rb|exs?|rs)$/i,
   /^test_[^/]*\.py$/i,
   /\.(test|spec)\.[cm]?[jt]sx?$/i,
