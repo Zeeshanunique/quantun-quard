@@ -26,6 +26,14 @@ const CODE_NOTE: Record<PathRole, [label: string, note: string]> = {
   ci: ["CI config", "This is CI configuration that builds or tests the code, not code that ships."],
 };
 
+/** Server configs (nginx, Apache, sshd, ...) in the same places: fixtures for parsers and tests, not deployed. */
+const CONFIG_NOTE: Record<PathRole, [label: string, note: string]> = {
+  test: ["Test config", "This config is a test fixture, not one that is deployed."],
+  example: ["Example config", "This is a demo or example config: update it so people do not copy weak settings, but it is not deployed."],
+  "third-party": ["Third-party", "This config is part of bundled third-party code."],
+  ci: ["CI config", "This config is used by CI to build or test, not deployed."],
+};
+
 /**
  * Keys, key stores and certificates in tests, test vectors and examples are fixtures, so they become
  * info-level inventory. Certificates in bundled third-party code or CI folders are the dependency's or the
@@ -80,7 +88,11 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
   if (isConfigFile(name)) {
     const kind = detectKind(name, content);
     if (kind) {
-      for (const f of scanConfig(content, kind)) result.findings.push({ source: "config", file, ...f });
+      const role = pathRole(file);
+      for (const f of scanConfig(content, kind)) {
+        const finding = role ? asTestFinding(f, ...CONFIG_NOTE[role]) : f;
+        result.findings.push({ source: "config", file, ...finding });
+      }
     }
   }
   if (isCodeFile(name)) {
