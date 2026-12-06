@@ -23,6 +23,8 @@ export type CertFinding = {
   /** Never key material: only the PEM header or the certificate subject. */
   text: string;
   algorithm: string;
+  /** Set on findings about a private key or key store, so callers can treat test fixtures differently. */
+  privateKey?: true;
 };
 
 /**
@@ -158,8 +160,19 @@ function normalizePem(block: string): string {
     .replace(/\\r/g, "")
     .replace(/\\n/g, "\n")
     .split("\n")
-    .map((l) => l.trim().replace(/^["'`]|["'`,;+\s]+$/g, ""))
+    // Strip quotes and concatenation, never base64 characters: "+" is only removed after a quote or space.
+    .map((l) => l.trim().replace(/^["'`]/, "").replace(/(?:["'`]\s*[+,;]?|\s+\+)\s*$/, ""))
+    .filter((l) => l.length > 0)
     .join("\n");
+}
+
+/** Parse the key as written first; fall back to undoing source-code quoting. */
+function parsePrivateKey(pem: string) {
+  try {
+    return createPrivateKey(pem);
+  } catch {
+    return createPrivateKey(normalizePem(pem));
+  }
 }
 
 /**
@@ -171,10 +184,10 @@ export function scanPrivateKeys(content: string): { findings: CertFinding[]; ass
   const assets: CertAsset[] = [];
 
   const report = (pem: string, label: string, line: number) => {
-    const base = { line, text: label };
+    const base = { line, text: label, privateKey: true } as const;
     findings.push({ ...base, ...PRIVATE_KEY_FINDING });
     try {
-      const { algorithm, keyLabel } = describeKeyObject(createPrivateKey(normalizePem(pem)));
+      const { algorithm, keyLabel } = describeKeyObject(parsePrivateKey(pem));
       assets.push({ kind: "private-key", name: label, algorithm, keyLabel });
       findings.push(...keyFindings(algorithm, keyLabel, false, base));
     } catch {
@@ -209,6 +222,7 @@ export function keystoreFinding(): CertFinding {
     detail: "PKCS#12 and Java key stores usually hold a private key. Their passwords are often weak or committed nearby.",
     line: 1,
     text: "(binary key store)",
+    privateKey: true,
   };
 }
 

@@ -1,9 +1,9 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { keystoreFinding, scanCertFile, scanPrivateKeys } from "./cert-scan";
+import { keystoreFinding, scanCertFile, scanPrivateKeys, type CertFinding } from "./cert-scan";
 import { scanCode } from "./code-scan";
 import { detectKind, scanConfig } from "./config-scan";
-import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile } from "./file-kinds";
+import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile, isTestPath } from "./file-kinds";
 import { SEVERITY_RANK, type RepoScan } from "./repo-types";
 
 export { SEVERITY_RANK };
@@ -13,6 +13,28 @@ function emptyScan(root: string): RepoScan {
   return { root, filesScanned: 0, truncated: false, findings: [], assets: [] };
 }
 
+/**
+ * Private keys under test folders are almost always fixtures, so they become info-level inventory
+ * instead of crowding out real problems. Certificates and code findings keep their severity.
+ */
+function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
+  const testFile = isTestPath(file);
+  for (const { privateKey, ...f } of findings) {
+    if (privateKey && testFile) {
+      result.findings.push({
+        source: "cert",
+        file,
+        ...f,
+        severity: "info",
+        title: `Test fixture: ${f.title}`,
+        detail: `${f.detail} It is in a test folder, so it is most likely a fixture: make sure it is not used outside tests.`,
+      });
+    } else {
+      result.findings.push({ source: "cert", file, ...f });
+    }
+  }
+}
+
 /** Run every analyzer that applies to one file and add the results to `result`. */
 function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
   const name = path.posix.basename(file);
@@ -20,20 +42,20 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
 
   if (isCertFile(name)) {
     const { findings, assets } = scanCertFile(buffer);
-    for (const f of findings) result.findings.push({ source: "cert", file, ...f });
+    addCertFindings(result, file, findings);
     for (const a of assets) result.assets.push({ file, ...a });
     return;
   }
 
   if (isKeystoreFile(name)) {
-    result.findings.push({ source: "cert", file, ...keystoreFinding() });
+    addCertFindings(result, file, [keystoreFinding()]);
     return;
   }
 
   const content = buffer.toString("utf8");
   // Keys pasted into code, YAML, JSON or .env files.
   const keys = scanPrivateKeys(content);
-  for (const f of keys.findings) result.findings.push({ source: "cert", file, ...f });
+  addCertFindings(result, file, keys.findings);
   for (const a of keys.assets) result.assets.push({ file, ...a });
 
   if (isConfigFile(name)) {

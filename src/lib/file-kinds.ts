@@ -52,6 +52,20 @@ export function isCodeFile(filename: string): boolean {
   return CODE_NAMES.has(name) || (dot !== -1 && CODE_EXTENSIONS.has(name.slice(dot)));
 }
 
+const TEST_DIRS = new Set([
+  "test", "tests", "__tests__", "spec", "specs", "testdata", "test-data", "test_data", "fixtures",
+  "__fixtures__", "testing", "testutil", "testutils", "mocks", "__mocks__",
+]);
+
+/** True for files under a test or fixture folder, such as tests/_support/rsa.key or src/__tests__/keys.ts. */
+export function isTestPath(path: string): boolean {
+  return path
+    .toLowerCase()
+    .split("/")
+    .slice(0, -1)
+    .some((dir) => TEST_DIRS.has(dir));
+}
+
 /** True when a path (with "/" separators) is a file the scanner can use. */
 export function isScannable(path: string): boolean {
   const parts = path.split("/");
