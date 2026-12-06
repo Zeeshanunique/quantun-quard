@@ -11,9 +11,18 @@ export class GithubError extends Error {
   }
 }
 
-const MAX_DOWNLOAD_BYTES = 80_000_000;
-const MAX_UNPACKED_BYTES = 400_000_000;
-const MAX_KEPT_FILES = 5_000;
+/**
+ * Sized for a self-hosted server (the app left Vercel's 60-second functions), so repositories the size
+ * of Kubernetes are read far deeper. Past any limit the scan returns what it read, marked partial.
+ * Kept files are at most 1 MB each and usually far smaller, so 20,000 of them stay well within memory.
+ */
+const MAX_DOWNLOAD_BYTES = 300_000_000;
+const MAX_UNPACKED_BYTES = 1_500_000_000;
+const MAX_KEPT_FILES = 20_000;
+const DOWNLOAD_TIMEOUT_MS = 150_000;
+
+/** Raised on the download stream at the size cap: the extractor stops there and returns a partial result. */
+class DownloadCapReached extends Error {}
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 const REF = /^[A-Za-z0-9_./-]{1,200}$/;
@@ -133,8 +142,9 @@ export async function extractRepoFiles(source: Readable): Promise<{ files: { pat
       }
     }
   } catch (error) {
-    if (error instanceof GithubError) throw error;
-    throw new GithubError("Could not read the repository archive.", 502);
+    if (error instanceof DownloadCapReached) truncated = true;
+    else if (error instanceof GithubError) throw error;
+    else throw new GithubError("Could not read the repository archive.", 502);
   } finally {
     source.destroy();
     gunzip.destroy();
@@ -216,7 +226,7 @@ export async function fetchRepoFiles(
   }
 
   const refPath = ref ? `/${ref.split("/").map(encodeURIComponent).join("/")}` : "";
-  const res = await githubFetch(`https://api.github.com/repos/${owner}/${repo}/tarball${refPath}`, token, 25_000);
+  const res = await githubFetch(`https://api.github.com/repos/${owner}/${repo}/tarball${refPath}`, token, DOWNLOAD_TIMEOUT_MS);
   if (!res.ok) throw await githubFailure(res, !!userToken);
   if (!res.body) throw new GithubError("GitHub returned an empty response.", 502);
 
@@ -224,7 +234,7 @@ export async function fetchRepoFiles(
   const source = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
   source.on("data", (chunk: Buffer) => {
     downloaded += chunk.length;
-    if (downloaded > MAX_DOWNLOAD_BYTES) source.destroy(new GithubError("Repository is too large for the web scan. Use the CLI.", 413));
+    if (downloaded > MAX_DOWNLOAD_BYTES) source.destroy(new DownloadCapReached());
   });
 
   const { files, truncated } = await extractRepoFiles(source);
