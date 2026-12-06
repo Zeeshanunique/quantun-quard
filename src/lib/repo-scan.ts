@@ -20,16 +20,21 @@ function asTestFinding<T extends { severity: RepoFinding["severity"]; title: str
 }
 
 /**
- * Private keys in test files are almost always fixtures, so they become info-level inventory instead
- * of crowding out real problems. Certificates keep their severity: a test CA can mirror a real one.
+ * Keys, key stores and certificates in test files or test vectors are almost always fixtures, so they
+ * become info-level inventory instead of crowding out real problems.
  */
 function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
   const testFile = isTestPath(file);
   for (const { privateKey, ...f } of findings) {
-    const finding =
-      privateKey && testFile
-        ? asTestFinding(f, "Test fixture", "It is in test files, so it is most likely a fixture: make sure it is not used outside tests.")
-        : f;
+    const finding = testFile
+      ? asTestFinding(
+          f,
+          "Test fixture",
+          privateKey
+            ? "It is in test files, so it is most likely a fixture: make sure it is not used outside tests."
+            : "It is in test files, so it is most likely a fixture: make sure no real deployment trusts or serves it.",
+        )
+      : f;
     result.findings.push({ source: "cert", file, ...finding });
   }
 }
