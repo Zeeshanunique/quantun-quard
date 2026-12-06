@@ -24,6 +24,17 @@ const HASH_COMMENT = new Set([".py", ".sh", ".bash", ".rb", ".yml", ".yaml", ".p
 const KNOWN_SIZES = /\b(512|768|1024|1536|2048|3072|4096|7680|8192|15360)\b/;
 const bitsIn = (line: string, pattern = KNOWN_SIZES) => Number(line.match(pattern)?.[1]) || 0;
 const RSA_SIZES = new Set([512, 768, 1024, 1536, 2048, 3072, 4096, 7680, 8192, 15360]);
+/**
+ * JWT / JOSE algorithm names (RFC 7518), only as quoted string literals so identifiers that happen to
+ * contain the letters do not match. HS256/384/512 are HMAC and not at risk, so they are not listed.
+ */
+const JWT_ALG = {
+  RSA: /['"`](RS|PS)(256|384|512)['"`]/,
+  ES256: /['"`]ES256['"`]/,
+  ES256K: /['"`]ES256K['"`]/,
+  ES384_512: /['"`]ES(384|512)['"`]/,
+};
+
 /** Hybrid post-quantum group names that contain "x25519" but are not classical X25519. */
 const HYBRID_GROUP_NAMES = /x25519[-_]?(mlkem|kyber)\d*|mlkem\d*[-_]?x25519|x25519kyber\d*draft\d*/gi;
 
@@ -86,7 +97,7 @@ const RULES: Rule[] = [
 
   // Elliptic curves.
   (line) =>
-    /\b(secp256r1|prime256v1|P-?256|nistp256|elliptic\.P256)\b/i.test(line)
+    /\b(secp256r1|prime256v1|P-?256|nistp256|elliptic\.P256)\b/i.test(line) || JWT_ALG.ES256.test(line)
       ? {
           ruleId: "code-p256",
           severity: "medium",
@@ -94,6 +105,21 @@ const RULES: Rule[] = [
           detail: "P-256 is below the P-384 minimum in CNSA, is quantum-vulnerable, and Chrome distrusts P-256 CA keys in chains from 2027-03-15.",
           suggestion: "Use P-384 as a bridge (the NSA advisory also flags EdDSA), and plan hybrid or ML-KEM / ML-DSA.",
           algorithm: "ec-p256",
+          category: "signature",
+        }
+      : null,
+  // JWT / JOSE RSA signatures (RS256, PS256, ...). The key size is set where the key is made, not here.
+  (line) =>
+    JWT_ALG.RSA.test(line)
+      ? {
+          ruleId: "code-jwt-rsa",
+          severity: "medium",
+          title: "RSA signatures (JWT RS/PS algorithms)",
+          detail:
+            "RS256, PS256 and the other RS/PS algorithms sign tokens with RSA, which is broken by a large quantum computer. The key size is set where the key is generated.",
+          suggestion:
+            "Use RSA-3072 or larger keys for now, and track post-quantum JOSE algorithms (ML-DSA for JWT is being standardized at the IETF).",
+          algorithm: "rsa",
           category: "signature",
         }
       : null,
@@ -130,7 +156,7 @@ const RULES: Rule[] = [
   },
   // secp256k1: Bitcoin, Ethereum and most blockchains (ECDSA and BIP-340 Schnorr).
   (line) =>
-    /secp256k1|\bbtcec\b|\bcoincurve\b|\bk256::/i.test(line)
+    /secp256k1|\bbtcec\b|\bcoincurve\b|\bk256::/i.test(line) || JWT_ALG.ES256K.test(line)
       ? {
           ruleId: "code-secp256k1",
           severity: "medium",
@@ -177,14 +203,14 @@ const RULES: Rule[] = [
         }
       : null,
   (line) =>
-    /\b(secp384r1|secp521r1|P-?384|P-?521|elliptic\.P(384|521))\b/i.test(line)
+    /\b(secp384r1|secp521r1|P-?384|P-?521|elliptic\.P(384|521))\b/i.test(line) || JWT_ALG.ES384_512.test(line)
       ? {
           ruleId: "code-ec-quantum",
           severity: "info",
           title: "NIST P-384 / P-521 curve",
           detail: "Approved for CNSA today, but elliptic-curve cryptography is broken by a large quantum computer.",
           suggestion: "Inventory this use and plan a hybrid or ML-KEM / ML-DSA replacement.",
-          algorithm: /384/.test(line) ? "ec-p384" : "ec-p521",
+          algorithm: /384|ES384/.test(line) ? "ec-p384" : "ec-p521",
           category: "signature",
         }
       : null,
@@ -283,7 +309,7 @@ const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|kyber|dilithium|sphincs|s
 const NO_PQ_CHECK = new Set([".yml", ".yaml"]);
 
 /** Findings reported once per file, with a line count, because one use is spread over many lines. */
-const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1", "code-pairing-curve", "code-x25519", "code-eddsa"]);
+const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1", "code-pairing-curve", "code-x25519", "code-eddsa", "code-jwt-rsa"]);
 
 function isComment(trimmed: string, hashComments: boolean): boolean {
   return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));

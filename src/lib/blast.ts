@@ -37,6 +37,7 @@ function shortName(subject: string): string {
 const LABELS: Record<string, string> = {
   "ec-p256": "ECDSA / ECDH P-256 (secp256r1)",
   "ec-secp256k1": "ECDSA / Schnorr secp256k1",
+  rsa: "RSA (key size not known)",
   "ec-bn254": "Pairing curve BN254 (alt_bn128)",
   "ec-bls12-381": "Pairing curve BLS12-381 (BLS signatures, KZG)",
   "ec-bls12-377": "Pairing curve BLS12-377",
