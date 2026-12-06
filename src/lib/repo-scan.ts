@@ -22,6 +22,7 @@ function asTestFinding<T extends { severity: RepoFinding["severity"]; title: str
 const CODE_NOTE: Record<PathRole, [label: string, note: string]> = {
   test: ["Test code", "This is test code: change it when the code it tests moves."],
   example: ["Example code", "This is demo or example code: update it so people do not copy weak settings, but it does not ship."],
+  benchmark: ["Benchmark code", "This is benchmark code that measures algorithm speed, not code that protects data."],
   "third-party": ["Third-party", "This is bundled third-party code: update or replace the dependency rather than editing it."],
   ci: ["CI config", "This is CI configuration that builds or tests the code, not code that ships."],
 };
@@ -30,31 +31,37 @@ const CODE_NOTE: Record<PathRole, [label: string, note: string]> = {
 const CONFIG_NOTE: Record<PathRole, [label: string, note: string]> = {
   test: ["Test config", "This config is a test fixture, not one that is deployed."],
   example: ["Example config", "This is a demo or example config: update it so people do not copy weak settings, but it is not deployed."],
+  benchmark: ["Benchmark config", "This config is used by benchmarks, not deployed."],
   "third-party": ["Third-party", "This config is part of bundled third-party code."],
   ci: ["CI config", "This config is used by CI to build or test, not deployed."],
 };
 
 /**
- * Keys, key stores and certificates in tests, test vectors and examples are fixtures, so they become
- * info-level inventory. Certificates in bundled third-party code or CI folders are the dependency's or the
- * build's concern. A private key anywhere else (including third-party and CI folders) is a leak and keeps
- * its severity.
+ * Keys, key stores and certificates in tests, test vectors, examples, benchmarks and bundled third-party
+ * code are fixtures (a key inside deps/openssl/ is OpenSSL's demo key, not yours), so they become info.
+ * In CI folders, certificates become info but a private key keeps its severity: it is the project's own
+ * and a committed key is a leak.
  */
 function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
   const role = pathRole(file);
+  const FIXTURE: Partial<Record<PathRole, [label: string, where: string]>> = {
+    test: ["Test fixture", "test files"],
+    example: ["Example fixture", "demo or example code"],
+    benchmark: ["Benchmark fixture", "benchmark code"],
+    "third-party": ["Third-party", "bundled third-party code"],
+  };
   for (const { privateKey, ...f } of findings) {
     let finding = f;
-    if (role === "test" || role === "example") {
-      const where = role === "test" ? "test files" : "demo or example code";
+    const fixture = role ? FIXTURE[role] : undefined;
+    if (fixture) {
+      const [label, where] = fixture;
       finding = asTestFinding(
         f,
-        role === "test" ? "Test fixture" : "Example fixture",
+        label,
         privateKey
           ? `It is in ${where}, so it is most likely a fixture: make sure it is not used anywhere real.`
           : `It is in ${where}, so it is most likely a fixture: make sure no real deployment trusts or serves it.`,
       );
-    } else if (role === "third-party" && !privateKey) {
-      finding = asTestFinding(f, "Third-party", "It is in bundled third-party code: update the dependency rather than editing it.");
     } else if (role === "ci" && !privateKey) {
       finding = asTestFinding(f, "CI fixture", "It is in CI configuration, which uses it to build or test, not to serve.");
     }

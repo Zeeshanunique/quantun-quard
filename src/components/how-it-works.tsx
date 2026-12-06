@@ -43,12 +43,13 @@ const SEVERITIES: { level: "critical" | "high" | "medium" | "info"; meaning: str
   { level: "critical", meaning: "Weak even against today's computers, or about to break: RSA under 2048 bits, P-256 CA keys before Chrome's cutoff." },
   { level: "high", meaning: "Below current guidance: legacy TLS, no hybrid key exchange, RC4, DES, SHA-1 signatures, committed private keys." },
   { level: "medium", meaning: "Fine today, but quantum-vulnerable and outside CNSA 2.0: RSA-2048, P-256, secp256k1, pairing curves, Diffie-Hellman." },
-  { level: "info", meaning: "Inventory: acceptable algorithms to track, and anything in tests, examples, bundled dependencies or CI." },
+  { level: "info", meaning: "Inventory: acceptable algorithms to track, and anything in tests, examples, benchmarks, bundled dependencies or CI." },
 ];
 
 const SET_ASIDE = [
   { label: "Test code and fixtures", where: "tests/, testdata/, testcerts/, *_tests/, e2e/, *_test.go, testing.go, *.spec.ts, FooTest.java, test vectors" },
   { label: "Example code", where: "demo/, demos/, example/, examples/" },
+  { label: "Benchmarks", where: "benchmark/, benchmarks/, bench/" },
   { label: "Third-party", where: "deps/, third_party/, *.min.js (vendor/ and node_modules/ are skipped entirely)" },
   { label: "CI config", where: ".github/, .gitlab-ci.yml, .circleci/ and similar" },
 ];
@@ -130,8 +131,9 @@ export function HowItWorks() {
           ))}
         </ul>
         <p className="mt-3 text-xs text-zinc-500">
-          A private key keeps its severity in third-party and CI folders: a committed key is a leak wherever it
-          is.
+          A private key in CI folders keeps its severity: it belongs to the project, and a committed key is a
+          leak. GitHub scans read the project&apos;s own files first, so large bundled dependencies cannot crowd
+          them out.
         </p>
       </Panel>
 

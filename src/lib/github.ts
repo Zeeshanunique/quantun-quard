@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { MAX_FILE_BYTES, isScannable } from "./file-kinds";
+import { MAX_FILE_BYTES, isScannable, pathRole } from "./file-kinds";
 
 export class GithubError extends Error {
   constructor(
@@ -19,6 +19,16 @@ export class GithubError extends Error {
 const MAX_DOWNLOAD_BYTES = 300_000_000;
 const MAX_UNPACKED_BYTES = 1_500_000_000;
 const MAX_KEPT_FILES = 20_000;
+/**
+ * Bundled dependencies, tests, examples and benchmarks get their own smaller budget, so they cannot use up
+ * the project's own. GitHub archives list files roughly alphabetically: in nodejs/node, deps/ alone filled
+ * the whole budget before lib/ and src/ were reached.
+ */
+const MAX_SECONDARY_FILES = 5_000;
+const isSecondary = (path: string) => {
+  const role = pathRole(path);
+  return role !== null && role !== "ci";
+};
 const DOWNLOAD_TIMEOUT_MS = 150_000;
 
 /** Raised on the download stream at the size cap: the extractor stops there and returns a partial result. */
@@ -72,6 +82,8 @@ export async function extractRepoFiles(source: Readable): Promise<{ files: { pat
   let unpacked = 0;
   let truncated = false;
   const files: { path: string; data: Buffer }[] = [];
+  let ownKept = 0;
+  let secondaryKept = 0;
 
   const gunzip = createGunzip();
   source.on("error", (error) => gunzip.destroy(error));
@@ -111,9 +123,13 @@ export async function extractRepoFiles(source: Readable): Promise<{ files: { pat
           else if (type === "0") {
             kind = "file";
             keep = size <= MAX_FILE_BYTES && isScannable(path);
-            if (keep && files.length >= MAX_KEPT_FILES) {
-              truncated = true;
-              keep = false;
+            if (keep) {
+              const secondary = isSecondary(path);
+              if (secondary ? secondaryKept >= MAX_SECONDARY_FILES : ownKept >= MAX_KEPT_FILES) {
+                truncated = true;
+                keep = false;
+              } else if (secondary) secondaryKept++;
+              else ownKept++;
             }
           }
           if (kind === "file" || kind === "skip") nextPath = null;
@@ -138,7 +154,8 @@ export async function extractRepoFiles(source: Readable): Promise<{ files: { pat
         else if (entry.kind === "pax") nextPath = paxPath(data) ?? nextPath;
         else if (entry.kind === "longname") nextPath = cString(data);
         entry = null;
-        if (files.length >= MAX_KEPT_FILES && truncated) break outer;
+        // Keep reading past a full secondary budget: the project's own files may still be ahead.
+        if (ownKept >= MAX_KEPT_FILES && truncated) break outer;
       }
     }
   } catch (error) {

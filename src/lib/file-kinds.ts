@@ -158,12 +158,23 @@ export function isExamplePath(path: string): boolean {
     .some((dir) => EXAMPLE_DIRS.has(dir.toLowerCase()));
 }
 
+/** Benchmarks exercise algorithms to measure speed (nodejs/node benchmark/crypto/keygen.js), not to protect data. */
+const BENCHMARK_DIRS = new Set(["benchmark", "benchmarks", "bench"]);
+
+export function isBenchmarkPath(path: string): boolean {
+  return path
+    .split("/")
+    .slice(0, -1)
+    .some((dir) => BENCHMARK_DIRS.has(dir.toLowerCase()));
+}
+
 /** Where a file sits, for findings that matter less outside shipped code. Checked in this order. */
-export type PathRole = "test" | "example" | "third-party" | "ci";
+export type PathRole = "test" | "example" | "benchmark" | "third-party" | "ci";
 
 export function pathRole(path: string): PathRole | null {
   if (isTestPath(path)) return "test";
   if (isExamplePath(path)) return "example";
+  if (isBenchmarkPath(path)) return "benchmark";
   if (isThirdPartyPath(path)) return "third-party";
   if (isCiPath(path)) return "ci";
   return null;
