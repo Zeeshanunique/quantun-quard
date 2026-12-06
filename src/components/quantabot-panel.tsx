@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { pathRole } from "@/lib/file-kinds";
+import { inSampleDir, pathRole } from "@/lib/file-kinds";
 import type { RepoFinding } from "@/lib/repo-types";
 
 type Status =
@@ -16,7 +16,7 @@ function countFixable(findings: RepoFinding[]): number {
   const lines = new Set<string>();
   for (const f of findings) {
     const autofix = (f as RepoFinding & { autofix?: unknown[] }).autofix;
-    if (f.source === "config" && autofix?.length && pathRole(f.file) === null) lines.add(`${f.file}:${f.line}`);
+    if (f.source === "config" && autofix?.length && pathRole(f.file) === null && !inSampleDir(f.file)) lines.add(`${f.file}:${f.line}`);
   }
   return lines.size;
 }

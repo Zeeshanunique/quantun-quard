@@ -115,6 +115,14 @@ describe("planFileFix", () => {
     assert.equal(planFileFix("nginx.conf", sample("nginx-good.conf")), null);
   });
 
+  it("never edits files in sample folders", () => {
+    for (const dir of ["samples", "sample", "docs/Samples", "deploy/samples/nginx"]) {
+      assert.equal(planFileFix(`${dir}/nginx.conf`, NGINX), null, dir);
+    }
+    // A file merely named like a sample is still fixed.
+    assert.ok(planFileFix("conf/samples.nginx.conf", NGINX));
+  });
+
   it("never edits test, example or third-party copies", () => {
     for (const dir of ["test", "tests", "examples", "third_party", "testdata"]) {
       assert.equal(planFileFix(`${dir}/nginx.conf`, NGINX), null, dir);

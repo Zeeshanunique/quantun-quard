@@ -171,6 +171,14 @@ export function isBenchmarkPath(path: string): boolean {
 }
 
 /** Where a file sits, for findings that matter less outside shipped code. Checked in this order. */
+/**
+ * Sample folders are often files meant to be shown or tested as they are (this project's own samples/ are
+ * insecure on purpose). Scans still report them, but QuantaBot does not edit them.
+ */
+export function inSampleDir(path: string): boolean {
+  return path.toLowerCase().split("/").slice(0, -1).some((dir) => dir === "sample" || dir === "samples");
+}
+
 export type PathRole = "test" | "example" | "benchmark" | "third-party" | "ci";
 
 export function pathRole(path: string): PathRole | null {

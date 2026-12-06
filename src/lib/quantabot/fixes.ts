@@ -1,5 +1,5 @@
 import { detectKind, scanConfig, type ConfigEdit, type ConfigFinding, type ConfigKind } from "../config-scan";
-import { isConfigFile, pathRole } from "../file-kinds";
+import { inSampleDir, isConfigFile, pathRole } from "../file-kinds";
 
 /** v1 edits web-server configs only. sshd (lockout risk) and Terraform (key replacement) stay in the checklist. */
 const FIXABLE_KINDS: ConfigKind[] = ["nginx", "apache", "haproxy"];
@@ -19,7 +19,7 @@ export type FixPlan = { fixes: FileFix[]; skipped: SkippedFix[] };
 /** True when QuantaBot may edit this file: a web-server config in the project's own code. */
 export function isFixableFile(path: string, content: string): ConfigKind | null {
   const name = path.split("/").pop() ?? path;
-  if (pathRole(path) !== null || !isConfigFile(name)) return null;
+  if (pathRole(path) !== null || inSampleDir(path) || !isConfigFile(name)) return null;
   const kind = detectKind(name, content);
   return kind && FIXABLE_KINDS.includes(kind) ? kind : null;
 }
