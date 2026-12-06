@@ -28,6 +28,8 @@ export function QuantabotPanel({ repo, findings }: { repo: string; findings: Rep
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fixable = countFixable(findings);
+  // Findings that need action: info is inventory, and "post-quantum in use" is good news.
+  const actionable = findings.filter((f) => f.severity !== "info" && f.ruleId !== "code-pq-present").length;
 
   useEffect(() => {
     let cancelled = false;
@@ -84,7 +86,9 @@ export function QuantabotPanel({ repo, findings }: { repo: string; findings: Rep
         </p>
       ) : fixable === 0 ? (
         <p className="mt-3 text-xs text-zinc-400">
-          Nothing here that QuantaBot can fix automatically. The findings above need a person.
+          {actionable === 0
+            ? "Nothing to fix: this repository has no weak or quantum-vulnerable cryptography that needs action."
+            : `Nothing here that QuantaBot can fix automatically. The ${actionable} finding${actionable === 1 ? "" : "s"} in the fix list need${actionable === 1 ? "s" : ""} a person.`}
         </p>
       ) : !status.login ? (
         <p className="mt-3 text-xs text-zinc-300">
