@@ -62,6 +62,16 @@ const TEST_DIRS = new Set([
 /** Folders of generated test vectors, such as custom-vectors/ or wycheproof_vectors/. */
 const TEST_VECTOR_DIR = /[-_]vectors$/i;
 
+/**
+ * Go test-helper packages are named <pkg>test (httptest, iotest, acmetest). Only applied to Go files,
+ * and ordinary words ending in "test" are excluded so a latest/ or contest/ folder still counts as code.
+ */
+const GO_TEST_PACKAGE = /^[a-z0-9]+test$/;
+const NOT_TEST_WORDS = new Set([
+  "latest", "contest", "attest", "protest", "detest", "greatest", "fastest", "shortest", "hottest", "softest",
+]);
+const isGoTestPackage = (dir: string) => GO_TEST_PACKAGE.test(dir) && !NOT_TEST_WORDS.has(dir);
+
 /** Test files that live next to the code they test (Go, Python, JS/TS, Java, Kotlin, C#, Ruby, Rust). */
 const TEST_FILE = [
   /_test\.(go|py|rb|exs?|rs)$/i,
@@ -80,6 +90,7 @@ export function isTestPath(path: string): boolean {
   const name = parts[parts.length - 1];
   return (
     parts.slice(0, -1).some((dir) => TEST_DIRS.has(dir.toLowerCase()) || TEST_VECTOR_DIR.test(dir)) ||
+    (name.endsWith(".go") && parts.slice(0, -1).some(isGoTestPackage)) ||
     TEST_FILE.some((re) => re.test(name))
   );
 }
