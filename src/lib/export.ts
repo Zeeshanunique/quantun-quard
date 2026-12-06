@@ -19,6 +19,12 @@ export function algorithmProperties(id: string): AlgorithmProperties {
   switch (id) {
     case "ec-p256":
       return { primitive: "signature", curve: "secp256r1", classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 };
+    case "ec-bn254":
+      return { primitive: "other", curve: "bn254", classicalSecurityLevel: 100, nistQuantumSecurityLevel: 0 };
+    case "ec-bls12-381":
+      return { primitive: "other", curve: "bls12-381", classicalSecurityLevel: 120, nistQuantumSecurityLevel: 0 };
+    case "ec-bls12-377":
+      return { primitive: "other", curve: "bls12-377", classicalSecurityLevel: 120, nistQuantumSecurityLevel: 0 };
     case "ec-secp256k1":
       return { primitive: "signature", curve: "secp256k1", classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 };
     case "ec-p384":

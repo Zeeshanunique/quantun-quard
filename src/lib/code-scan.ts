@@ -110,6 +110,27 @@ const RULES: Rule[] = [
           category: "signature",
         }
       : null,
+  // Pairing-friendly curves: BLS signatures, KZG commitments (EIP-4844) and most zk-SNARKs.
+  (line) => {
+    // A whole word, or a camelCase part (buildBn128, newBls12381G1): never inside words like "abn128" or "blstring".
+    const bnHit = /\b(?:alt_?)?bn(?:254|256|128)(?![0-9])/i.test(line) || /[a-z](?:Bn|BN)(?:254|256|128)(?![0-9])/.test(line);
+    const blsWord = line.match(/\b(bls12[-_]?3(?:81|77)|kzg|blst(?![a-z]))/i) ?? line.match(/[a-z]((?:Bls|BLS)12[-_]?3(?:81|77))/);
+    if (!bnHit && !blsWord) return null;
+    const bn = bnHit;
+    const curve = bn ? "BN254" : /377/.test(blsWord?.[1] ?? "") ? "BLS12-377" : "BLS12-381";
+    return {
+      ruleId: "code-pairing-curve",
+      severity: "medium",
+      title: `Pairing-friendly curve (${curve})`,
+      detail: `Pairing-based cryptography (BLS signatures, KZG commitments, most zk-SNARKs) is broken by a large quantum computer.${
+        bn ? " BN254 also offers only about 100-bit classical security since improved number field sieve attacks." : ""
+      }`,
+      suggestion:
+        "Inventory where it secures consensus, proofs or data commitments, and track post-quantum alternatives such as hash-based signatures and hash-based (STARK-style) proofs and commitments.",
+      algorithm: bn ? "ec-bn254" : curve === "BLS12-377" ? "ec-bls12-377" : "ec-bls12-381",
+      category: "signature",
+    };
+  },
   (line) =>
     /\b(secp192r1|secp224r1|P-?192|P-?224|prime192v1)\b/i.test(line)
       ? {
@@ -181,7 +202,8 @@ const RULES: Rule[] = [
         }
       : null,
   (line) => {
-    const m = line.match(/(DESede|des-ede3|\bTripleDES\b|\b3DES\b|\bRC4\b|ARCFOUR|\bDES\.new\b|createCipher(?:iv)?\(\s*['"](?:des|rc4))/i);
+    // Includes Go's crypto/des and crypto/rc4 (des.NewTripleDESCipher, rc4.NewCipher).
+    const m = line.match(/(DESede|des-ede3|TripleDES|\b3DES\b|\bDES3\b|\bRC4\b|ARCFOUR|\bDES\.new\b|\bdes\.NewCipher\b|\brc4\.NewCipher\b|createCipher(?:iv)?\(\s*['"](?:des|rc4))/i);
     if (!m) return null;
     const rc4 = /rc4|arcfour/i.test(m[0]);
     return {
@@ -228,7 +250,7 @@ const PQ_PATTERN = /(ml[-_]?kem|ml[-_]?dsa|mlkem|mldsa|kyber|dilithium|sphincs|s
 const NO_PQ_CHECK = new Set([".yml", ".yaml"]);
 
 /** Findings reported once per file, with a line count, because one use is spread over many lines. */
-const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1"]);
+const ONCE_PER_FILE = new Set(["code-aes128", "code-secp256k1", "code-pairing-curve"]);
 
 function isComment(trimmed: string, hashComments: boolean): boolean {
   return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || (hashComments && trimmed.startsWith("#"));
@@ -272,13 +294,15 @@ export function scanCode(filename: string, content: string): CodeFinding[] {
       const key = `${hit.ruleId}:${index}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const once = ONCE_PER_FILE.has(hit.ruleId) ? perFile.get(hit.ruleId) : undefined;
+      // Keyed by algorithm too, so a file using both BN254 and BLS12-381 reports each once.
+      const onceKey = `${hit.ruleId}:${hit.algorithm}`;
+      const once = ONCE_PER_FILE.has(hit.ruleId) ? perFile.get(onceKey) : undefined;
       if (once) {
         once.lines++;
         continue;
       }
       const finding = { ...hit, line: index + 1, text };
-      if (ONCE_PER_FILE.has(hit.ruleId)) perFile.set(hit.ruleId, { finding, lines: 1 });
+      if (ONCE_PER_FILE.has(hit.ruleId)) perFile.set(onceKey, { finding, lines: 1 });
       out.push(finding);
     }
   });

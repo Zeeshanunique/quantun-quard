@@ -107,6 +107,19 @@ export function isCiPath(path: string): boolean {
   return CI_DIRS.has(parts[0].toLowerCase()) || CI_FILES.has(parts[parts.length - 1].toLowerCase());
 }
 
+/**
+ * Bundled third-party code (vendor/ and node_modules/ are skipped entirely). Not "external/", which is
+ * often a project's own code for talking to external services.
+ */
+const THIRD_PARTY_DIRS = new Set(["deps", "third_party", "third-party", "thirdparty", "3rdparty", "3rd_party", "3rd-party", "extern"]);
+
+/** True for bundled third-party code: a third-party folder, or a minified bundle such as jquery.min.js. */
+export function isThirdPartyPath(path: string): boolean {
+  const parts = path.split("/");
+  const name = parts[parts.length - 1].toLowerCase();
+  return parts.slice(0, -1).some((dir) => THIRD_PARTY_DIRS.has(dir.toLowerCase())) || /\.min\.[cm]?js$/.test(name);
+}
+
 /** True when a path (with "/" separators) is a file the scanner can use. */
 export function isScannable(path: string): boolean {
   const parts = path.split("/");
