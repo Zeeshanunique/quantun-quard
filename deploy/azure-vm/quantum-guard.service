@@ -1,0 +1,25 @@
+[Unit]
+Description=QuantumGuard (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantumguard
+Group=quantumguard
+WorkingDirectory=/opt/quantum-guard/app
+EnvironmentFile=/etc/quantum-guard/env
+# Only Caddy on this machine talks to the app.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/quantum-guard/app/.next /var/lib/quantum-guard
+StateDirectory=quantum-guard
+
+[Install]
+WantedBy=multi-user.target

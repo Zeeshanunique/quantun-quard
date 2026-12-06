@@ -1,0 +1,9 @@
+[Unit]
+Description=Run QuantumGuard monitoring daily at 06:00 UTC (same schedule as vercel.json)
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,22 @@
+# Replace with your domain. Caddy gets and renews a Let's Encrypt certificate automatically.
+{$QG_DOMAIN} {
+	encode zstd gzip
+
+	# The app checks other servers for these settings, so it uses them itself:
+	# TLS 1.3 with hybrid post-quantum key exchange first, and a P-384 key (CNSA, not P-256).
+	tls {
+		protocols tls1.2 tls1.3
+		curves x25519mlkem768 x25519 secp384r1
+		key_type p384
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Caddy ignores X-Forwarded-For from clients and sets the real client IP, which the rate limiter relies on.
+	reverse_proxy 127.0.0.1:3000
+}

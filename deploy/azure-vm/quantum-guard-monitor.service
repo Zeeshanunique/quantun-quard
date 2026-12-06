@@ -1,0 +1,8 @@
+[Unit]
+Description=QuantumGuard scheduled monitoring run (replaces Vercel Cron)
+After=quantum-guard.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/quantum-guard/env
+ExecStart=/bin/sh -c 'exec /usr/bin/curl -fsS --max-time 180 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/monitor'
