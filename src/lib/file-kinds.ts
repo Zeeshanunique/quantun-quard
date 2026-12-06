@@ -59,6 +59,14 @@ const TEST_DIRS = new Set([
   "vectors", "test-vectors", "test_vectors", "testvectors", "kat",
 ]);
 
+/**
+ * Folders whose names start with "test" (testcerts/, testhelpers/, testserver/). Not real words that
+ * happen to start with it, and not blockchain testnets, which are shipped network configuration.
+ */
+const TEST_PREFIX_DIR = /^test[a-z0-9_-]+$/;
+const NOT_TEST_PREFIX = /^(testament|testimon|testnet|testify)/;
+const isTestPrefixDir = (dir: string) => TEST_PREFIX_DIR.test(dir) && !NOT_TEST_PREFIX.test(dir);
+
 /** Folders of generated test vectors, such as custom-vectors/ or wycheproof_vectors/. */
 const TEST_VECTOR_DIR = /[-_]vectors$/i;
 
@@ -89,7 +97,9 @@ export function isTestPath(path: string): boolean {
   const parts = path.split("/");
   const name = parts[parts.length - 1];
   return (
-    parts.slice(0, -1).some((dir) => TEST_DIRS.has(dir.toLowerCase()) || TEST_VECTOR_DIR.test(dir)) ||
+    parts
+      .slice(0, -1)
+      .some((dir) => TEST_DIRS.has(dir.toLowerCase()) || TEST_VECTOR_DIR.test(dir) || isTestPrefixDir(dir.toLowerCase())) ||
     (name.endsWith(".go") && parts.slice(0, -1).some(isGoTestPackage)) ||
     TEST_FILE.some((re) => re.test(name))
   );
