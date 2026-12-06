@@ -47,7 +47,7 @@ const SEVERITIES: { level: "critical" | "high" | "medium" | "info"; meaning: str
 ];
 
 const SET_ASIDE = [
-  { label: "Test code and fixtures", where: "tests/, testdata/, testcerts/, e2e/, *_test.go, testing.go, *.spec.ts, FooTest.java, test vectors" },
+  { label: "Test code and fixtures", where: "tests/, testdata/, testcerts/, *_tests/, e2e/, *_test.go, testing.go, *.spec.ts, FooTest.java, test vectors" },
   { label: "Example code", where: "demo/, demos/, example/, examples/" },
   { label: "Third-party", where: "deps/, third_party/, *.min.js (vendor/ and node_modules/ are skipped entirely)" },
   { label: "CI config", where: ".github/, .gitlab-ci.yml, .circleci/ and similar" },

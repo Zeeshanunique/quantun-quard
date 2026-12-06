@@ -82,13 +82,7 @@ Findings appear as inline annotations on the pull request, the report goes to th
 | `CRON_SECRET` | Authenticates the scheduled run (`vercel.json` runs it daily at 06:00 UTC) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Monitoring storage on Vercel. Locally a file under `.data/` is used |
 
-## Deploying to Vercel
 
-1. Import the repository.
-2. Add the Upstash Redis integration from the Vercel Marketplace if you want monitoring.
-3. Set the environment variables above.
-
-Rate limits are kept in memory, so they apply per server instance. If the deployment is public, add Vercel firewall rate limiting and a spending cap on your Gemini key.
 
 ## Notes and limits
 

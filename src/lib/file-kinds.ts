@@ -69,6 +69,13 @@ const TEST_PREFIX_DIR = /^test[a-z0-9_-]+$/;
 const NOT_TEST_PREFIX = /^(testament|testimon|testnet|testify)/;
 const isTestPrefixDir = (dir: string) => TEST_PREFIX_DIR.test(dir) && !NOT_TEST_PREFIX.test(dir);
 
+/**
+ * Folders whose names end in a test suffix after a separator: certbot_integration_tests/,
+ * certbot-compatibility-test/, nginx-roundtrip-testdata/, unit_tests/. The separator keeps contest/,
+ * latest/ and attest/ as code.
+ */
+const TEST_SUFFIX_DIR = /[-_](tests?|testdata)$/;
+
 /** Folders of generated test vectors, such as custom-vectors/ or wycheproof_vectors/. */
 const TEST_VECTOR_DIR = /[-_]vectors$/i;
 
@@ -103,7 +110,13 @@ export function isTestPath(path: string): boolean {
   return (
     parts
       .slice(0, -1)
-      .some((dir) => TEST_DIRS.has(dir.toLowerCase()) || TEST_VECTOR_DIR.test(dir) || isTestPrefixDir(dir.toLowerCase())) ||
+      .some(
+        (dir) =>
+          TEST_DIRS.has(dir.toLowerCase()) ||
+          TEST_VECTOR_DIR.test(dir) ||
+          isTestPrefixDir(dir.toLowerCase()) ||
+          TEST_SUFFIX_DIR.test(dir.toLowerCase()),
+      ) ||
     (name.endsWith(".go") && parts.slice(0, -1).some(isGoTestPackage)) ||
     TEST_FILE.some((re) => re.test(name))
   );
