@@ -22,10 +22,20 @@ function useDaysToCutoff(): number | null {
 }
 
 /** Reads ?hosts=a.com,b.com from a share link and hands it up once. Lives in Suspense because it reads the URL. */
-function UrlHosts({ onHosts }: { onHosts: (hosts: string[]) => void }) {
+function UrlHosts({ onHosts, onAuth }: { onHosts: (hosts: string[]) => void; onAuth: (result: string) => void }) {
   const params = useSearchParams();
   const raw = params.get("hosts");
+  const auth = params.get("auth");
   const done = useRef(false);
+  const authDone = useRef(false);
+
+  // Back from "Sign in with GitHub": open the Repository tab, then drop ?auth= so a reload does not repeat it.
+  useEffect(() => {
+    if (!auth || authDone.current) return;
+    authDone.current = true;
+    onAuth(auth);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [auth, onAuth]);
 
   useEffect(() => {
     if (!raw || done.current) return;
@@ -53,6 +63,7 @@ export function Dashboard() {
   const [prompt, setPrompt] = useState<ExternalPrompt | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("endpoints");
   const [incoming, setIncoming] = useState<IncomingScan | null>(null);
+  const [authResult, setAuthResult] = useState<string | null>(null);
   const days = useDaysToCutoff();
   const ask = (text: string) => setPrompt({ id: Date.now(), text });
   const [onHosts] = useState(() => (hosts: string[]) => {
@@ -60,10 +71,15 @@ export function Dashboard() {
     setIncoming({ id: Date.now(), hosts });
   });
 
+  const [onAuth] = useState(() => (result: string) => {
+    setTab("repo");
+    setAuthResult(result);
+  });
+
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
       <Suspense fallback={null}>
-        <UrlHosts onHosts={onHosts} />
+        <UrlHosts onHosts={onHosts} onAuth={onAuth} />
       </Suspense>
       <header className="border border-zinc-800 bg-zinc-950/80 backdrop-blur">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-800 px-4 py-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
@@ -128,7 +144,7 @@ export function Dashboard() {
             <ConfigScanner onAsk={ask} />
           </div>
           <div hidden={tab !== "repo"}>
-            <RepoScanner onAsk={ask} />
+            <RepoScanner onAsk={ask} authResult={authResult} />
           </div>
           <div hidden={tab !== "monitor"}>
             <MonitorPanel />

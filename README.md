@@ -74,21 +74,34 @@ Findings appear as inline annotations on the pull request, the report goes to th
 
 ## QuantaBot
 
-QuantaBot is a GitHub App that fixes what is safe to fix and opens a pull request. After a repository scan, the **Repository** tab shows a "Fix with QuantaBot" button.
+QuantaBot is a GitHub App that fixes what is safe to fix and opens a pull request. Nobody pastes a token: people sign in with GitHub, and QuantaBot also runs by itself.
 
 - **What it changes:** TLS versions and key exchange groups in nginx, Apache and HAProxy configs: legacy TLS 1.0/1.1 off, TLS 1.3 on, and the hybrid group `X25519MLKEM768` first. Each edit keeps the file's indentation, line endings and trailing comments.
 - **What it leaves to a person:** everything else, including `sshd_config`, Terraform, certificates and source code. The pull request lists these, plus a "Before merging" checklist (OpenSSL 3.5 or newer, run `nginx -t`, the cost of dropping TLS 1.0/1.1).
 - **How it stays safe:** it re-scans each patched file and keeps a change only if it removes its findings and adds none. It ignores test, example and third-party folders. It writes one commit to its own branch `quantaguard/pqc-fixes`, never to your default branch, and refuses to overwrite that branch if someone else has committed to it. Its token covers one repository and expires within an hour.
 
-### Set up
+### How people use it
 
-1. [Create the GitHub App](https://github.com/settings/apps/new?name=QuantumGuard%20Bot&description=Opens%20pull%20requests%20with%20safe%20post-quantum%20TLS%20config%20fixes&url=https%3A%2F%2Fsec.quanta.co.in&public=false&webhook_active=false&contents=write&pull_requests=write&metadata=read). The link fills in the settings: Contents (write), Pull requests (write), Metadata (read), no webhook. The App name only has to be unique on GitHub (`QuantaBot` is taken); QuantaBot finds its own name at runtime, so any name works.
-2. On the App's page, note the **App ID** and generate a **private key** (a `.pem` file).
-3. Install the App on one test repository (Install App, then "Only select repositories").
-4. Set `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE` (the path to the `.pem`) and `QUANTABOT_TOKEN` (any long random string). The feature stays hidden until all three are set.
-5. Scan that repository in the Repository tab, enter `QUANTABOT_TOKEN` when asked, and press the button.
+1. **Sign in with GitHub** (Repository tab). The App's own login, so there is no token to paste. The session is one encrypted, HttpOnly cookie that lasts 7 hours.
+2. **Pick a repository** from the list of repositories where QuantaBot is installed and you can push, private ones included. Scans of those use the App's read-only access, not a pasted token.
+3. **Press "Fix with QuantaBot"**, or do nothing: QuantaBot checks a repository by itself when the App is installed on it (or the repository is added), and when someone pushes a web-server config change to its default branch. It opens a pull request, or updates the one it already has.
 
-For a repository that has not installed the App, the panel shows an install link instead.
+Only a person with push access to a repository can trigger a run from the site, and webhooks are accepted only with GitHub's signature.
+
+### Set up the GitHub App
+
+[Create the App](https://github.com/settings/apps/new?name=QuantumGuard%20Bot&description=Opens%20pull%20requests%20with%20safe%20post-quantum%20TLS%20config%20fixes&url=https%3A%2F%2Fsec.quanta.co.in&public=true&callback_urls%5B%5D=https%3A%2F%2Fsec.quanta.co.in%2Fapi%2Fauth%2Fgithub%2Fcallback&webhook_active=true&webhook_url=https%3A%2F%2Fsec.quanta.co.in%2Fapi%2Fquantabot%2Fwebhook&events%5B%5D=push&contents=write&pull_requests=write&metadata=read) (the link fills in the settings), or check an existing App's settings page against this list:
+
+| Setting | Value |
+| --- | --- |
+| Callback URL | `https://<your site>/api/auth/github/callback` |
+| Expire user authorization tokens | On |
+| Webhook | Active, URL `https://<your site>/api/quantabot/webhook`, and a secret you generate |
+| Repository permissions | Contents: read and write, Pull requests: read and write, Metadata: read |
+| Subscribe to events | Push (installation events are always sent) |
+| Where can this App be installed | Any account, for use by others (only your account while testing) |
+
+Then generate a **client secret** and a **private key** (a `.pem`), and set the variables in the table below. QuantaBot turns on once `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE` and the sign-in variables are set; the webhook also needs `QUANTABOT_WEBHOOK_SECRET`.
 
 ## Tests
 
@@ -107,8 +120,11 @@ Covers the fix planner and a full QuantaBot run against a stubbed GitHub API.
 | `MONITOR_TOKEN` | Turns on monitoring and is the token you enter in the Monitoring tab |
 | `CRON_SECRET` | Authenticates the scheduled run (`vercel.json` runs it daily at 06:00 UTC) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Monitoring storage on Vercel. Locally a file under `.data/` is used |
-| `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE`, `QUANTABOT_TOKEN` | Turn on QuantaBot (see above). The token is what you enter in the Repository tab |
-| `QUANTABOT_SITE_URL` | Optional. The link in pull request descriptions (default `https://sec.quanta.co.in`) |
+| `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE` | QuantaBot's GitHub App: its ID and the path to its private key (`.pem`) |
+| `QUANTABOT_CLIENT_ID`, `QUANTABOT_CLIENT_SECRET` | The App's OAuth credentials, for Sign in with GitHub |
+| `QUANTABOT_SESSION_SECRET` | At least 32 random characters that encrypt the login cookie (`openssl rand -hex 32`). Changing it signs everyone out |
+| `QUANTABOT_WEBHOOK_SECRET` | The webhook secret from the App's settings. Without it, QuantaBot only runs from the button |
+| `QUANTABOT_SITE_URL` | This site's public URL (default `https://sec.quanta.co.in`). Used for the sign-in redirect and in pull request descriptions. Set it to `http://localhost:3000` when developing |
 
 
 

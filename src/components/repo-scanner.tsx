@@ -6,6 +6,7 @@ import { MAX_FILE_BYTES, isScannable } from "@/lib/file-kinds";
 import { buildPlan, countBySeverity, emptyPlanMessage, toRepoMarkdown } from "@/lib/plan";
 import { toRepoCbom } from "@/lib/repo-cbom";
 import type { RepoFinding, RepoScan } from "@/lib/repo-types";
+import { QuantabotAccount } from "./quantabot-account";
 import { QuantabotPanel } from "./quantabot-panel";
 import { CodeBlock } from "./snippets";
 import { StatusBadge } from "./ui";
@@ -27,7 +28,7 @@ function pick(list: FileList | null): { picked: Picked[]; skipped: number } {
   return { picked, skipped };
 }
 
-export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
+export function RepoScanner({ onAsk, authResult = null }: { onAsk: (text: string) => void; authResult?: string | null }) {
   const [scan, setScan] = useState<RepoScan | null>(null);
   const [skipped, setSkipped] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -36,8 +37,8 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
   const [branch, setBranch] = useState("");
   const [token, setToken] = useState("");
 
-  async function runGithub() {
-    if (!repo.trim()) return;
+  async function runGithub(target = repo) {
+    if (!target.trim()) return;
     setError(null);
     setScan(null);
     setSkipped(0);
@@ -46,7 +47,7 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
       const res = await fetch("/api/repo-scan/github", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo, ref: branch || undefined, token: token || undefined }),
+        body: JSON.stringify({ repo: target, ref: branch || undefined, token: token || undefined }),
       });
       const json = (await res.json().catch(() => ({}))) as RepoScan & { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Scan failed");
@@ -107,6 +108,15 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <QuantabotAccount
+        authResult={authResult}
+        busy={busy}
+        onPick={(name) => {
+          setRepo(name);
+          setBranch("");
+          runGithub(name);
+        }}
+      />
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
         <h2 className="text-sm font-semibold text-zinc-100">Scan a GitHub repository</h2>
         <p className="mt-1 text-xs text-zinc-500">
@@ -144,7 +154,7 @@ export function RepoScanner({ onAsk }: { onAsk: (text: string) => void }) {
           </button>
         </form>
         <details className="mt-3 text-xs text-zinc-500">
-          <summary className="cursor-pointer text-zinc-400">Private repository</summary>
+          <summary className="cursor-pointer text-zinc-400">Private repository without QuantaBot</summary>
           <p className="mt-2">
             Paste a fine-grained personal access token with read-only Contents access to that one repository.
             It is sent over HTTPS, used for this download only, and never stored or logged.

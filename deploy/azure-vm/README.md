@@ -37,8 +37,9 @@ points at the live one. To roll back, point that link at an older release and re
    `GITHUB_TOKEN` (optional), `MONITOR_TOKEN`, `CRON_SECRET`, `NODE_ENV=production` and
    `MONITOR_DATA_FILE=/var/lib/quantum-guard/monitor.json`.
    For QuantaBot, also copy the GitHub App's private key to `/etc/quantum-guard/quantabot.pem` (same owner and
-   mode) and add `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE=/etc/quantum-guard/quantabot.pem` and
-   `QUANTABOT_TOKEN` to the env file. Before relying on its pull requests, run `nginx -t`, `apachectl configtest`
+   mode) and add `QUANTABOT_APP_ID`, `QUANTABOT_PRIVATE_KEY_FILE=/etc/quantum-guard/quantabot.pem`,
+   `QUANTABOT_CLIENT_ID`, `QUANTABOT_CLIENT_SECRET`, `QUANTABOT_SESSION_SECRET` and `QUANTABOT_WEBHOOK_SECRET`
+   to the env file (see the README's QuantaBot section). The site must be reachable on HTTPS for GitHub's webhook. Before relying on its pull requests, run `nginx -t`, `apachectl configtest`
    or `haproxy -c -f <file>` on a patched copy of a real config.
 3. Point the domain's DNS at the VM (an `A` record to its public IP). `deploy.sh` installs the `Caddyfile`.
 4. Allow inbound 80 and 443 (TCP and UDP for HTTP/3), and SSH only from your own address.

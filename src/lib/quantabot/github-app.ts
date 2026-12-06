@@ -33,7 +33,7 @@ function appJwt(): string {
   return `${body}.${b64url(signature)}`;
 }
 
-async function call<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API}${path}`, {
@@ -75,11 +75,18 @@ export async function findInstallation(owner: string, repo: string): Promise<num
   }
 }
 
-/** A token for one repository only, with only the permissions QuantaBot uses. */
-export async function installationToken(installationId: number, repo: string): Promise<string> {
+const WRITE_PERMISSIONS = { contents: "write", pull_requests: "write", metadata: "read" };
+export const READ_PERMISSIONS = { contents: "read", metadata: "read" };
+
+/** A token for one repository only, with only the permissions asked for (default: what QuantaBot needs to open a PR). */
+export async function installationToken(
+  installationId: number,
+  repo: string,
+  permissions: Record<string, string> = WRITE_PERMISSIONS,
+): Promise<string> {
   const res = await call<{ token: string }>(appJwt(), "POST", `/app/installations/${installationId}/access_tokens`, {
     repositories: [repo],
-    permissions: { contents: "write", pull_requests: "write", metadata: "read" },
+    permissions,
   });
   return res.token;
 }

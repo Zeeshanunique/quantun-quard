@@ -1,33 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { pathRole } from "@/lib/file-kinds";
 import type { RepoFinding } from "@/lib/repo-types";
 
-const TOKEN_KEY = "quantaguard:quantabot-token";
-const TOKEN_EVENT = "quantaguard:quantabot-token";
-
-function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(TOKEN_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(TOKEN_EVENT, callback);
-  };
-}
-
-/** Kept in sessionStorage only, like the monitoring token: gone when the tab closes. */
-function useToken() {
-  const token = useSyncExternalStore(subscribe, () => sessionStorage.getItem(TOKEN_KEY), () => null);
-  const update = useCallback((value: string | null) => {
-    if (value) sessionStorage.setItem(TOKEN_KEY, value);
-    else sessionStorage.removeItem(TOKEN_KEY);
-    window.dispatchEvent(new Event(TOKEN_EVENT));
-  }, []);
-  return [token, update] as const;
-}
-
-type Status = { configured: false } | { configured: true; installed?: boolean; installUrl?: string; error?: string };
+type Status =
+  | { configured: false }
+  | { configured: true; login: string | null; installed?: boolean; installUrl?: string; error?: string };
 type RunResult =
   | { status: "opened" | "updated"; pullRequest: string; changes: number; files: number; skipped: number }
   | { status: "nothing-to-fix"; skipped: number; remaining: number };
@@ -42,10 +21,9 @@ function countFixable(findings: RepoFinding[]): number {
   return lines.size;
 }
 
+/** Shown under a repository scan: install link, or the button that opens the pull request. */
 export function QuantabotPanel({ repo, findings }: { repo: string; findings: RepoFinding[] }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [token, setToken] = useToken();
-  const [tokenInput, setTokenInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,11 +49,11 @@ export function QuantabotPanel({ repo, findings }: { repo: string; findings: Rep
     try {
       const res = await fetch("/api/quantabot/fix", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo }),
       });
       const json = await res.json().catch(() => ({}));
-      if (res.status === 401) setToken(null);
+      if (res.status === 401) setStatus((s) => (s?.configured ? { ...s, login: null } : s));
       if (!res.ok) throw new Error(json.error ?? "QuantaBot failed");
       setResult(json as RunResult);
     } catch (e) {
@@ -102,34 +80,19 @@ export function QuantabotPanel({ repo, findings }: { repo: string; findings: Rep
               Install QuantaBot
             </a>
           )}{" "}
-          and choose this repository, then scan again.
+          and choose this repository, then scan again. After that it also checks automatically when you push a config change.
         </p>
       ) : fixable === 0 ? (
         <p className="mt-3 text-xs text-zinc-400">
           Nothing here that QuantaBot can fix automatically. The findings above need a person.
         </p>
-      ) : !token ? (
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (tokenInput.trim()) {
-              setToken(tokenInput.trim());
-              setTokenInput("");
-            }
-          }}
-        >
-          <input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="QuantaBot token"
-            aria-label="QuantaBot token"
-            autoComplete="off"
-            className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"
-          />
-          <button className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800">Unlock</button>
-        </form>
+      ) : !status.login ? (
+        <p className="mt-3 text-xs text-zinc-300">
+          <a href="/api/auth/github/login" className="text-violet-300 underline underline-offset-2">
+            Sign in with GitHub
+          </a>{" "}
+          to have QuantaBot open the pull request.
+        </p>
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
@@ -139,9 +102,7 @@ export function QuantabotPanel({ repo, findings }: { repo: string; findings: Rep
           >
             {busy ? "Opening pull request…" : `Fix with QuantaBot (${fixable} line${fixable === 1 ? "" : "s"})`}
           </button>
-          <button onClick={() => setToken(null)} className="text-xs text-zinc-500 hover:text-zinc-300">
-            Forget token
-          </button>
+          <span className="text-xs text-zinc-500">Signed in as @{status.login}</span>
         </div>
       )}
 

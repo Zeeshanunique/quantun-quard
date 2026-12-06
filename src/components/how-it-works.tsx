@@ -42,7 +42,7 @@ const SURFACES: { tab: string; title: string; checks: string; how: string }[] = 
     title: "QuantaBot",
     checks:
       "Fixes TLS versions and hybrid key exchange groups in nginx, Apache and HAProxy configs. Everything else, such as sshd, Terraform, certificates and code, is listed for a person.",
-    how: "A GitHub App you install on a repository opens a pull request from its own branch. It re-checks each edit, never writes to your default branch, and a person reviews and merges.",
+    how: "Sign in with GitHub, pick a repository, and a GitHub App you install opens a pull request from its own branch. It also runs by itself when installed and when a config change is pushed. It re-checks each edit, never writes to your default branch, and a person reviews and merges.",
   },
 ];
 
@@ -170,8 +170,9 @@ export function HowItWorks() {
           <li>Config files never leave your browser. Repository files and archives are scanned in memory and not stored.</li>
           <li>A GitHub token for a private repository is used for that one download and never stored or logged.</li>
           <li>
-            QuantaBot runs only on repositories where its GitHub App is installed. Its access token covers one
-            repository, expires within an hour, and is never stored.
+            QuantaBot runs only on repositories where its GitHub App is installed, and only people with write access
+            can start it from the site. Signing in stores one encrypted cookie in your browser, nothing on the
+            server. The App&apos;s access token covers one repository, expires within an hour, and is never stored.
           </li>
           <li>
             The assistant sends your questions, and the results of scans it runs, to Google&apos;s Gemini API.

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { GithubError, fetchRepoFiles, parseGithubRepo } from "@/lib/github";
 import { clientIp, consume, tooManyRequests } from "@/lib/rate-limit";
+import { READ_PERMISSIONS, findInstallation, installationToken, quantabotConfigured } from "@/lib/quantabot/github-app";
+import { repoAccess } from "@/lib/quantabot/oauth";
+import { sessionFrom } from "@/lib/quantabot/session";
 import { scanUploaded } from "@/lib/repo-scan";
 
 export const maxDuration = 180;
@@ -15,6 +18,22 @@ const bodySchema = z.object({
   /** Used for this request only. Never stored or logged. */
   token: z.string().max(300).optional(),
 });
+
+/**
+ * For a signed-in user, a read-only token for a repository where QuantaBot is installed and that user can
+ * see, so private repositories scan without pasting a token. Anything else falls back to the normal path.
+ */
+async function appReadToken(req: Request, owner: string, repo: string): Promise<string | undefined> {
+  const session = sessionFrom(req);
+  if (!session || !quantabotConfigured()) return undefined;
+  try {
+    const installation = await findInstallation(owner, repo);
+    if (!installation || !(await repoAccess(session.token, owner, repo)).read) return undefined;
+    return await installationToken(installation, repo, READ_PERMISSIONS);
+  } catch {
+    return undefined;
+  }
+}
 
 export async function POST(req: Request) {
   const limit = consume(`gh:${clientIp(req)}`, 1, 4, 60_000);
@@ -32,7 +51,8 @@ export async function POST(req: Request) {
   running++;
   try {
     const target = parseGithubRepo(parsed.data.repo, parsed.data.ref);
-    const { files, truncated, label } = await fetchRepoFiles(target, parsed.data.token?.trim() || undefined);
+    const token = parsed.data.token?.trim() || (await appReadToken(req, target.owner, target.repo));
+    const { files, truncated, label } = await fetchRepoFiles(target, token);
     const scan = scanUploaded(files, label);
     return Response.json({ ...scan, truncated });
   } catch (error) {
