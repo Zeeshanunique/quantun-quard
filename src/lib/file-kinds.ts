@@ -130,6 +130,28 @@ export function isThirdPartyPath(path: string): boolean {
   return parts.slice(0, -1).some((dir) => THIRD_PARTY_DIRS.has(dir.toLowerCase())) || /\.min\.[cm]?js$/.test(name);
 }
 
+/** Demo and example code. Not samples/, which is often real code, and in this project is meant to be flagged. */
+const EXAMPLE_DIRS = new Set(["demo", "demos", "example", "examples"]);
+
+/** True for demo and example code, such as demos/certs/mkcerts.sh or examples/tls/server.go. */
+export function isExamplePath(path: string): boolean {
+  return path
+    .split("/")
+    .slice(0, -1)
+    .some((dir) => EXAMPLE_DIRS.has(dir.toLowerCase()));
+}
+
+/** Where a file sits, for findings that matter less outside shipped code. Checked in this order. */
+export type PathRole = "test" | "example" | "third-party" | "ci";
+
+export function pathRole(path: string): PathRole | null {
+  if (isTestPath(path)) return "test";
+  if (isExamplePath(path)) return "example";
+  if (isThirdPartyPath(path)) return "third-party";
+  if (isCiPath(path)) return "ci";
+  return null;
+}
+
 /** True when a path (with "/" separators) is a file the scanner can use. */
 export function isScannable(path: string): boolean {
   const parts = path.split("/");

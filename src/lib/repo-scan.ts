@@ -3,7 +3,7 @@ import path from "node:path";
 import { keystoreFinding, scanCertFile, scanPrivateKeys, type CertFinding } from "./cert-scan";
 import { scanCode } from "./code-scan";
 import { detectKind, scanConfig } from "./config-scan";
-import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isCiPath, isKeystoreFile, isKnownFile, isTestPath, isThirdPartyPath } from "./file-kinds";
+import { MAX_FILE_BYTES, SKIP_DIRS, isCertFile, isCodeFile, isConfigFile, isKeystoreFile, isKnownFile, pathRole, type PathRole } from "./file-kinds";
 import { SEVERITY_RANK, type RepoFinding, type RepoScan } from "./repo-types";
 
 export { SEVERITY_RANK };
@@ -19,29 +19,34 @@ function asTestFinding<T extends { severity: RepoFinding["severity"]; title: str
   return { ...f, severity: "info", title: `${label}: ${f.title}`, detail: `${f.detail} ${note}` };
 }
 
+const CODE_NOTE: Record<PathRole, [label: string, note: string]> = {
+  test: ["Test code", "This is test code: change it when the code it tests moves."],
+  example: ["Example code", "This is demo or example code: update it so people do not copy weak settings, but it does not ship."],
+  "third-party": ["Third-party", "This is bundled third-party code: update or replace the dependency rather than editing it."],
+  ci: ["CI config", "This is CI configuration that builds or tests the code, not code that ships."],
+};
+
 /**
- * Keys, key stores and certificates in test files or test vectors are almost always fixtures, so they
- * become info-level inventory instead of crowding out real problems.
+ * Keys, key stores and certificates in tests, test vectors and examples are fixtures, so they become
+ * info-level inventory. Bundled third-party certificates are the dependency's concern. A private key
+ * anywhere else (including third-party and CI folders) is a leak and keeps its severity.
  */
 function addCertFindings(result: RepoScan, file: string, findings: CertFinding[]): void {
-  const testFile = isTestPath(file);
-  const thirdParty = !testFile && isThirdPartyPath(file);
+  const role = pathRole(file);
   for (const { privateKey, ...f } of findings) {
-    // Bundled certificates are the dependency's concern; a private key is a leak wherever it is.
-    if (thirdParty && !privateKey) {
-      const finding = asTestFinding(f, "Third-party", "It is in bundled third-party code: update the dependency rather than editing it.");
-      result.findings.push({ source: "cert", file, ...finding });
-      continue;
+    let finding = f;
+    if (role === "test" || role === "example") {
+      const where = role === "test" ? "test files" : "demo or example code";
+      finding = asTestFinding(
+        f,
+        role === "test" ? "Test fixture" : "Example fixture",
+        privateKey
+          ? `It is in ${where}, so it is most likely a fixture: make sure it is not used anywhere real.`
+          : `It is in ${where}, so it is most likely a fixture: make sure no real deployment trusts or serves it.`,
+      );
+    } else if (role === "third-party" && !privateKey) {
+      finding = asTestFinding(f, "Third-party", "It is in bundled third-party code: update the dependency rather than editing it.");
     }
-    const finding = testFile
-      ? asTestFinding(
-          f,
-          "Test fixture",
-          privateKey
-            ? "It is in test files, so it is most likely a fixture: make sure it is not used outside tests."
-            : "It is in test files, so it is most likely a fixture: make sure no real deployment trusts or serves it.",
-        )
-      : f;
     result.findings.push({ source: "cert", file, ...finding });
   }
 }
@@ -76,19 +81,11 @@ function scanFileInto(result: RepoScan, file: string, buffer: Buffer): void {
     }
   }
   if (isCodeFile(name)) {
-    // Test code and CI configuration exercise crypto rather than ship it, so their findings are inventory,
-    // not the migration plan. Private keys found there keep their severity (see addCertFindings).
-    const testFile = isTestPath(file);
-    const thirdParty = !testFile && isThirdPartyPath(file);
-    const ciFile = !testFile && !thirdParty && isCiPath(file);
+    // Tests, examples, bundled dependencies and CI exercise crypto rather than ship it, so their findings
+    // are inventory, not the migration plan.
+    const role = pathRole(file);
     for (const f of scanCode(name, content)) {
-      const finding = testFile
-        ? asTestFinding(f, "Test code", "This is test code: change it when the code it tests moves.")
-        : thirdParty
-          ? asTestFinding(f, "Third-party", "This is bundled third-party code: update or replace the dependency rather than editing it.")
-          : ciFile
-            ? asTestFinding(f, "CI config", "This is CI configuration that builds or tests the code, not code that ships.")
-            : f;
+      const finding = role ? asTestFinding(f, ...CODE_NOTE[role]) : f;
       result.findings.push({ source: "code", file, ...finding });
     }
   }
