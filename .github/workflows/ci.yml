@@ -31,3 +31,22 @@ jobs:
             echo "Expected critical findings in samples/" >&2
             exit 1
           fi
+
+  # Continuous deployment: after the checks pass on main, the self-hosted runner on the Azure VM
+  # builds and switches to the new release. See deploy/azure-vm/README.md.
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, quantum-guard]
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://sec.quanta.co.in
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package source
+        run: git archive --format=tar.gz -o "$RUNNER_TEMP/qg.tgz" HEAD
+      - name: Build and switch release
+        run: sudo /usr/local/sbin/quantum-guard-release "$RUNNER_TEMP/qg.tgz" "${GITHUB_SHA::7}"
