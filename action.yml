@@ -55,7 +55,7 @@ runs:
           --out "$REPORT_DIR" --fail-on "$FAIL_ON" ${args[@]+"${args[@]}"}
 
     - if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: quantum-guard-report
         path: ${{ runner.temp }}/quantum-guard-report
