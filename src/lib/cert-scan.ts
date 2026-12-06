@@ -25,7 +25,12 @@ export type CertFinding = {
   algorithm: string;
 };
 
-const MAX_BLOCKS = 20;
+/**
+ * Per-file limits. Root bundles such as certifi's cacert.pem hold well over 100 certificates, and
+ * the file-size cap (1 MB) bounds a bundle at roughly 700, so this checks every real bundle whole.
+ */
+const MAX_CERTS = 1000;
+const MAX_KEYS = 100;
 
 /** Signature algorithm OIDs that are broken today. */
 const WEAK_SIGNATURE_OIDS: Record<string, string> = {
@@ -122,7 +127,21 @@ const B64_PEM = /LS0tLS1CRUdJTi[A-Za-z0-9+/=]{20,}/g;
 /** Real key bodies are long; code that only mentions the markers (e.g. pem.replace(...)) has none. */
 const MIN_KEY_BODY = 64;
 
-const lineOf = (content: string, offset: number) => content.slice(0, offset).split("\n").length;
+/** Line number lookup for many offsets in one file, without rescanning the text each time. */
+function lineIndex(content: string): (offset: number) => number {
+  const starts = [0];
+  for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) starts.push(i + 1);
+  return (offset) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+}
 
 const PRIVATE_KEY_FINDING = {
   ruleId: "cert-private-key-in-repo",
@@ -163,18 +182,19 @@ export function scanPrivateKeys(content: string): { findings: CertFinding[]; ass
     }
   };
 
+  const lineOf = lineIndex(content);
   if (content.includes("-----BEGIN")) {
-    for (const match of [...content.matchAll(PEM_KEY)].slice(0, MAX_BLOCKS)) {
+    for (const match of [...content.matchAll(PEM_KEY)].slice(0, MAX_KEYS)) {
       if (match[2].replace(/[^A-Za-z0-9+/]/g, "").length < MIN_KEY_BODY) continue;
-      report(match[0], `-----BEGIN ${match[1]}-----`, lineOf(content, match.index ?? 0));
+      report(match[0], `-----BEGIN ${match[1]}-----`, lineOf(match.index ?? 0));
     }
   }
   if (content.includes("LS0tLS1CRUdJTi")) {
-    for (const match of [...content.matchAll(B64_PEM)].slice(0, MAX_BLOCKS)) {
+    for (const match of [...content.matchAll(B64_PEM)].slice(0, MAX_KEYS)) {
       const decoded = Buffer.from(match[0], "base64").toString("latin1");
       const header = decoded.match(/^-----BEGIN ([A-Z ]*PRIVATE KEY)-----/);
       if (!header) continue;
-      report(decoded, `base64-encoded -----BEGIN ${header[1]}-----`, lineOf(content, match.index ?? 0));
+      report(decoded, `base64-encoded -----BEGIN ${header[1]}-----`, lineOf(match.index ?? 0));
     }
   }
   return { findings, assets };
@@ -200,12 +220,27 @@ export function scanCertFile(buffer: Buffer): { findings: CertFinding[]; assets:
   const certs: { cert: X509Certificate; line: number }[] = [];
   const hasPem = content.includes("-----BEGIN");
   if (hasPem) {
-    for (const match of [...content.matchAll(PEM_CERT)].slice(0, MAX_BLOCKS)) {
+    const lineOf = lineIndex(content);
+    const blocks = [...content.matchAll(PEM_CERT)];
+    for (const match of blocks.slice(0, MAX_CERTS)) {
       try {
-        certs.push({ cert: new X509Certificate(match[0]), line: lineOf(content, match.index ?? 0) });
+        certs.push({ cert: new X509Certificate(match[0]), line: lineOf(match.index ?? 0) });
       } catch {
         // Not a parseable certificate: skip it.
       }
+    }
+    if (blocks.length > MAX_CERTS) {
+      const first = blocks[MAX_CERTS];
+      findings.push({
+        ruleId: "cert-scan-limit",
+        severity: "info",
+        title: `Only the first ${MAX_CERTS} of ${blocks.length} certificates were checked`,
+        detail: "The rest of this file was not analyzed.",
+        suggestion: "Split the bundle, or inventory it with a dedicated certificate tool.",
+        line: lineOf(first.index ?? 0),
+        text: "-----BEGIN CERTIFICATE-----",
+        algorithm: "unknown",
+      });
     }
   } else {
     try {
