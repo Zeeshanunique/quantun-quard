@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "rea
 import { CHROME_P256_CUTOFF, POLICY_VERSION } from "@/lib/policy";
 import { Chat, type ExternalPrompt } from "./chat";
 import { ConfigScanner } from "./config-scanner";
+import { HowItWorks } from "./how-it-works";
 import { MonitorPanel } from "./monitor-panel";
 import { RepoScanner } from "./repo-scanner";
 import { Scanner, type IncomingScan } from "./scanner";
@@ -45,6 +46,7 @@ const TABS = [
   { id: "config", label: "Config files" },
   { id: "repo", label: "Repository" },
   { id: "monitor", label: "Monitoring" },
+  { id: "how", label: "How it works" },
 ] as const;
 
 export function Dashboard() {
@@ -130,6 +132,9 @@ export function Dashboard() {
           </div>
           <div hidden={tab !== "monitor"}>
             <MonitorPanel />
+          </div>
+          <div hidden={tab !== "how"}>
+            <HowItWorks />
           </div>
         </div>
 

@@ -10,7 +10,7 @@ export const POLICY_VERSION = "2026-12-06";
 
 export const CHROME_P256_CUTOFF = "2027-03-15";
 
-const SOURCES = {
+export const POLICY_SOURCES = {
   chrome: {
     label: "Chrome Root Program, Dec 3 2026",
     url: "https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o",
@@ -43,7 +43,7 @@ export function worstSeverity(findings: Finding[]): Severity | null {
 const RULES: Rule[] = [
   {
     id: "chain-untrusted",
-    source: SOURCES.nist,
+    source: POLICY_SOURCES.nist,
     evaluate: (probe) =>
       probe.untrustedChain
         ? {
@@ -56,7 +56,7 @@ const RULES: Rule[] = [
   },
   {
     id: "chrome-p256-ca",
-    source: SOURCES.chrome,
+    source: POLICY_SOURCES.chrome,
     evaluate: (probe) => {
       // The Chrome root program only governs publicly trusted chains.
       if (probe.untrustedChain) return null;
@@ -79,7 +79,7 @@ const RULES: Rule[] = [
   },
   {
     id: "pq-kex-missing",
-    source: SOURCES.nsa,
+    source: POLICY_SOURCES.nsa,
     evaluate: (probe) =>
       probe.supportsHybridKex
         ? null
@@ -93,7 +93,7 @@ const RULES: Rule[] = [
   },
   {
     id: "tls13-missing",
-    source: SOURCES.nsa,
+    source: POLICY_SOURCES.nsa,
     evaluate: (probe) =>
       probe.supportsTls13
         ? null
@@ -107,7 +107,7 @@ const RULES: Rule[] = [
   },
   {
     id: "rsa-below-3072",
-    source: SOURCES.nsa,
+    source: POLICY_SOURCES.nsa,
     evaluate: (probe) => {
       const weak = probe.chain.filter((c) => c.algorithm.startsWith("rsa-") && rsaBits(c.algorithm) < 3072);
       if (weak.length === 0) return null;
@@ -123,7 +123,7 @@ const RULES: Rule[] = [
   },
   {
     id: "non-cnsa-leaf-key",
-    source: SOURCES.nsa,
+    source: POLICY_SOURCES.nsa,
     evaluate: (probe) => {
       const leaf = probe.chain[0];
       if (!leaf) return null;
